@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Neon Tokio – Cyberpunk Bar</title>
+<script type="application/json" id="plaetze">{"name":"Neon Tokio","beschreibung":"Cyberpunk-Bar bei Regen, für ruhige Abende","bildschirm":{"x":537,"y":366,"b":1120,"h":630},"avatar":{"x":158,"y":330,"b":200},"tafel":{"x":62,"y":790,"b":394,"h":226},"alerts":{"x":760,"y":50,"b":600,"h":285},"fenster":[[0,300],[405,330],[405,611],[0,644]]}</script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: #07060d;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: "Courier New", monospace;
+  }
+  canvas {
+    display: block;
+    width: 1920px;
+    height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" width="1920" height="1080"></canvas>
+<script>
+(function() {
+  "use strict";
+
+  var canvas = document.getElementById("scene");
+  var ctx = canvas.getContext("2d");
+  var W = 1920;
+  var H = 1080;
+
+  // Feste Koordinaten aus dem JSON
+  var plaetze = JSON.parse(document.getElementById("plaetze").textContent);
+  var SCR = plaetze.bildschirm; // x:537, y:366, b:1120, h:630
+  var TAF = plaetze.tafel;      // x:62, y:790, b:394, h:226
+
+  // Deterministischer Zufall (wird einmal beim Start aus dem Server-Seed erzeugt)
+  var saat = 7;
+  var rng = function () { saat = (saat * 16807) % 2147483647; return saat / 2147483647; }; // immer gleich, damit Tresen und Bar zusammenpassen
+
+  // Vorberechnete statische Elemente (Skyline, Regen, Bokeh, Flaschen, Dampf)
+  var buildings = [];
+  var bCount = 26;
+  for (var i = 0; i < bCount; i++) {
+    var bx = Math.floor(i * (W / bCount) - 10 + rng() * 20);
+    var bw = 65 + Math.floor(rng() * 85);
+    var bh = 220 + Math.floor(rng() * 520);
+    var by = 680 - bh;
+    var windows = [];
+    var cols = Math.floor((bw - 14) / 14);
+    var rows = Math.floor((bh - 30) / 20);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (rng() < 0.34) {
+          windows.push({
+            x: bx + 8 + c * 14,
+            y: by + 16 + r * 20,
+            w: 7,
+            h: 10,
+            hue: rng() < 0.55 ? "#00f0ff" : (rng() < 0.8 ? "#ff2a85" : "#ffd166"),
+            phase: rng() * 100,
+            blink: rng() < 0.12
+          });
+        }
+      }
+    }
+    var sign = null;
+    if (rng() < 0.45) {
+      sign = {
+        x: bx + 6 + rng() * Math.max(4, bw - 30),
+        y: by + 25 + rng() * Math.min(180, bh * 0.4),
+        w: 14 + rng() * 12,
+        h: 55 + rng() * 90,
+        color: rng() < 0.5 ? "#ff2a85" : (rng() < 0.8 ? "#00f0ff" : "#a855f7"),
+        phase: rng() * 50
+      };
+    }
+    buildings.push({ x: bx, y: by, w: bw, h: bh, shade: 10 + Math.floor(rng() * 10), windows: windows, sign: sign });
+  }
+
+  // Regentropfen für das Hintergrundfenster / Stadt
+  var rain = [];
+  for (var j = 0; j < 190; j++) {
+    rain.push({
+      x: rng() * W,
+      y: rng() * H,
+      len: 14 + rng() * 26,
+      speed: 520 + rng() * 440,
+      alpha: 0.12 + rng() * 0.28,
+      tint: rng() < 0.65 ? "140,240,255" : "255,90,175"
+    });
+  }
+
+  // Langsame Bokeh-Lichter in der Ferne
+  var bokeh = [];
+  for (var k = 0; k < 28; k++) {
+    bokeh.push({
+      x: rng() * W,
+      y: 120 + rng() * 520,
+      r: 8 + rng() * 28,
+      color: rng() < 0.5 ? "rgba(0,240,255," : (rng() < 0.85 ? "rgba(255,42,133," : "rgba(180,100,255,"),
+      baseA: 0.04 + rng() * 0.08,
+      phase: rng() * Math.PI * 2,
+      speed: 0.0005 + rng() * 0.0012
+    });
+  }
+
+  // Flaschen im Regal hinter der Theke (x: 0..415, y: 310..640)
+  var bottles = [];
+  var shelfYs = [420, 505, 588];
+  for (var s = 0; s < shelfYs.length; s++) {
+    var sy = shelfYs[s];
+    var cx = 22;
+    while (cx < 385) {
+      var btW = 14 + Math.floor(rng() * 14);
+      var btH = 38 + Math.floor(rng() * 26);
+      var bCol = rng() < 0.33 ? "#00e5ff" : (rng() < 0.66 ? "#ff2a85" : "#a855f7");
+      bottles.push({ x: cx, y: sy - btH, w: btW, h: btH, color: bCol, glow: rng() < 0.5 });
+      cx += btW + 6 + Math.floor(rng() * 10);
+    }
+  }
+
+  // Dampf- / Nebelschwaden über dem Tresen
+  var steam = [];
+  for (var m = 0; m < 18; m++) {
+    steam.push({
+      x: 20 + rng() * 440,
+      offset: rng() * 10000,
+      period: 6500 + rng() * 5500,
+      r: 18 + rng() * 26
+    });
+  }
+
+  // Statische Offscreen-Ebene für Hintergrund + Raumstruktur (spart Rechenlast in OBS)
+  var bgCanvas = document.createElement("canvas");
+  bgCanvas.width = W;
+  bgCanvas.height = H;
+  var bg = bgCanvas.getContext("2d");
+
+  function drawStaticLayer() {
+    // 1. Himmel-Gradient
+    var sky = bg.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#05040a");
+    sky.addColorStop(0.38, "#0f0820");
+    sky.addColorStop(0.68, "#180b2a");
+    sky.addColorStop(1, "#090710");
+    bg.fillStyle = sky;
+    bg.fillRect(0, 0, W, H);
+
+    // Subtiler Horizont-Glow
+    var horizonGlow = bg.createRadialGradient(980, 560, 80, 980, 560, 980);
+    horizonGlow.addColorStop(0, "rgba(255,42,133,0.16)");
+    horizonGlow.addColorStop(0.55, "rgba(0,220,255,0.08)");
+    horizonGlow.addColorStop(1, "rgba(0,0,0,0)");
+    bg.fillStyle = horizonGlow;
+    bg.fillRect(0, 0, W, H);
+
+    // 2. Gebäude-Silhouetten
+    for (var i = 0; i < buildings.length; i++) {
+      var b = buildings[i];
+      bg.fillStyle = "rgb(" + b.shade + "," + (b.shade + 2) + "," + (b.shade + 16) + ")";
+      bg.fillRect(b.x, b.y, b.w, b.h + 260);
+      bg.strokeStyle = "rgba(0,240,255,0.07)";
+      bg.lineWidth = 1;
+      bg.strokeRect(b.x, b.y, b.w, b.h + 260);
+    }
+
+    // 3. Deckenbalken / Bar-Architektur oben (ruhiger Bereich für Alerts bei 760..1360, 50..335!)
+    bg.fillStyle = "rgba(8, 6, 16, 0.72)";
+    bg.fillRect(0, 0, W, 38);
+    bg.strokeStyle = "rgba(0, 240, 255, 0.25)";
+    bg.lineWidth = 2;
+    bg.beginPath();
+    bg.moveTo(0, 38);
+    bg.lineTo(W, 38);
+    bg.stroke();
+
+    // Linke Wand / Regal-Nische hinter der Theke (fenster: [[0,300],[405,330],[405,611],[0,644]])
+    bg.save();
+    bg.beginPath();
+    bg.moveTo(0, 0);
+    bg.lineTo(435, 0);
+    bg.lineTo(435, 650);
+    bg.lineTo(0, 650);
+    bg.closePath();
+    var wallGrad = bg.createLinearGradient(0, 0, 435, 0);
+    wallGrad.addColorStop(0, "#120c1d");
+    wallGrad.addColorStop(0.85, "#191029");
+    wallGrad.addColorStop(1, "#0b0714");
+    bg.fillStyle = wallGrad;
+    bg.fill();
+
+    // Vertikale Holz-/Metall-Lamellen an der Rückwand
+    for (var lx = 18; lx < 420; lx += 32) {
+      bg.fillStyle = "rgba(255,255,255,0.025)";
+      bg.fillRect(lx, 40, 4, 600);
+    }
+
+    // Rahmen für das Avatar-Fenster / Regal-Nische
+    bg.beginPath();
+    bg.moveTo(0, 300);
+    bg.lineTo(405, 330);
+    bg.lineTo(405, 611);
+    bg.lineTo(0, 644);
+    bg.closePath();
+    bg.fillStyle = "rgba(10, 6, 20, 0.94)";
+    bg.fill();
+    bg.strokeStyle = "rgba(0, 240, 255, 0.45)";
+    bg.lineWidth = 2;
+    bg.stroke();
+
+    // Regalböden
+    for (var s = 0; s < shelfYs.length; s++) {
+      var sy = shelfYs[s];
+      bg.fillStyle = "#1d142c";
+      bg.fillRect(6, sy, 396, 10);
+      bg.fillStyle = "rgba(255, 42, 133, 0.55)";
+      bg.fillRect(6, sy + 10, 396, 2);
+    }
+
+    // Flaschen im Regal
+    for (var bi = 0; bi < bottles.length; bi++) {
+      var bt = bottles[bi];
+      bg.fillStyle = "rgba(20, 14, 34, 0.9)";
+      bg.fillRect(bt.x, bt.y + 8, bt.w, bt.h - 8);
+      bg.fillRect(bt.x + bt.w * 0.28, bt.y, bt.w * 0.44, 10);
+      bg.strokeStyle = bt.color;
+      bg.lineWidth = 1.5;
+      bg.strokeRect(bt.x, bt.y + 8, bt.w, bt.h - 8);
+      bg.fillStyle = bt.color;
+      bg.globalAlpha = 0.22;
+      bg.fillRect(bt.x + 2, bt.y + 18, bt.w - 4, bt.h - 20);
+      bg.globalAlpha = 1;
+    }
+
+    // Rechte Trennkante der Bar-Säule
+    bg.fillStyle = "#0e0918";
+    bg.fillRect(425, 0, 24, H);
+    bg.fillStyle = "rgba(0, 240, 255, 0.5)";
+    bg.fillRect(447, 0, 2, H);
+    bg.restore();
+
+    // 4. Bodenbereich / Raum-Tiefe rechts
+    var floorGrad = bg.createLinearGradient(0, 640, 0, H);
+    floorGrad.addColorStop(0, "#100a1c");
+    floorGrad.addColorStop(1, "#06040b");
+    bg.fillStyle = floorGrad;
+    bg.fillRect(449, 640, W - 449, H - 640);
+
+    // Perspektivische Boden-Rasterlinien (sehr dezent)
+    bg.strokeStyle = "rgba(0, 240, 255, 0.08)";
+    bg.lineWidth = 1;
+    for (var gy = 680; gy <= H; gy += 65) {
+      bg.beginPath();
+      bg.moveTo(449, gy);
+      bg.lineTo(W, gy);
+      bg.stroke();
+    }
+
+    // 5. Theke links (Oberkante bei y = 640)
+    var barGrad = bg.createLinearGradient(0, 640, 0, H);
+    barGrad.addColorStop(0, "#231538");
+    barGrad.addColorStop(0.12, "#150d24");
+    barGrad.addColorStop(1, "#0a0612");
+    bg.fillStyle = barGrad;
+    bg.fillRect(0, 640, 480, H - 640);
+
+    // Theken-Platte (leicht überstehend)
+    bg.fillStyle = "#2b1c44";
+    bg.fillRect(0, 636, 495, 18);
+    // Neon-Zierkante an der Theke
+    bg.fillStyle = "#ff2a85";
+    bg.fillRect(0, 654, 495, 3);
+    bg.fillStyle = "#00f0ff";
+    bg.fillRect(0, 635, 495, 2);
+
+    // 6. Chat-Tafel links unten (x:62, y:790, b:394, h:226) – dunkler, ruhiger Untergrund für hellen Text
+    bg.fillStyle = "rgba(6, 6, 14, 0.90)";
+    bg.fillRect(TAF.x, TAF.y, TAF.b, TAF.h);
+    bg.strokeStyle = "rgba(0, 240, 255, 0.65)";
+    bg.lineWidth = 2;
+    bg.strokeRect(TAF.x, TAF.y, TAF.b, TAF.h);
+    // Ecken-Akzente
+    drawCornerBrackets(bg, TAF.x - 4, TAF.y - 4, TAF.b + 8, TAF.h + 8, 16, "#ff2a85", 2);
+
+    // 7. Rahmen um den Spiel-Bildschirm (x:537, y:366, b:1120, h:630) – Innenfläche bleibt ausgeschnitten/dunkel
+    bg.fillStyle = "rgba(0, 0, 0, 0.92)";
+    bg.fillRect(SCR.x, SCR.y, SCR.b, SCR.h);
+    // Äußerer Cyber-Rahmen
+    bg.strokeStyle = "rgba(0, 240, 255, 0.78)";
+    bg.lineWidth = 3;
+    bg.strokeRect(SCR.x - 2, SCR.y - 2, SCR.b + 4, SCR.h + 4);
+    bg.strokeStyle = "rgba(255, 42, 133, 0.35)";
+    bg.lineWidth = 1.5;
+    bg.strokeRect(SCR.x - 10, SCR.y - 10, SCR.b + 20, SCR.h + 20);
+    drawCornerBrackets(bg, SCR.x - 14, SCR.y - 14, SCR.b + 28, SCR.h + 28, 32, "#00f0ff", 4);
+  }
+
+  function drawCornerBrackets(context, x, y, w, h, len, color, lw) {
+    context.strokeStyle = color;
+    context.lineWidth = lw;
+    context.beginPath();
+    // oben links
+    context.moveTo(x, y + len); context.lineTo(x, y); context.lineTo(x + len, y);
+    // oben rechts
+    context.moveTo(x + w - len, y); context.lineTo(x + w, y); context.lineTo(x + w, y + len);
+    // unten links
+    context.moveTo(x, y + h - len); context.lineTo(x, y + h); context.lineTo(x + len, y + h);
+    // unten rechts
+    context.moveTo(x + w - len, y + h); context.lineTo(x + w, y + h); context.lineTo(x + w, y + h - len);
+    context.stroke();
+  }
+
+  drawStaticLayer();
+
+  // Animations-Loop (max. 30 FPS, rein zeitbasiert aus t = timestamp)
+  var TARGET_INTERVAL = 1000 / 30;
+  var lastDraw = -1000;
+
+  function render(now) {
+    now = Date.now() % 1e8; // Uhrzeit statt Ladezeit: Die Seite läuft zweimal und muss gleich aussehen
+    requestAnimationFrame(render);
+    if (now - lastDraw < TARGET_INTERVAL) return;
+    lastDraw = now;
+
+    var tSec = now * 0.001;
+
+    // 1. Statische Basis zeichnen
+    ctx.drawImage(bgCanvas, 0, 0);
+
+    // 2. Sanfte Bokeh-Lichter im Hintergrund
+    for (var bi = 0; bi < bokeh.length; bi++) {
+      var bk = bokeh[bi];
+      // Im Alert-Bereich (760..1360, 50..335) deutlich dezenter halten
+      var inAlert = bk.x > 730 && bk.x < 1390 && bk.y > 30 && bk.y < 350;
+      var a = bk.baseA * (0.65 + 0.35 * Math.sin(now * bk.speed + bk.phase));
+      if (inAlert) a *= 0.35;
+      ctx.fillStyle = bk.color + a.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(bk.x, bk.y, bk.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Animierte Hochhaus-Fenster & Neon-Streifen
+    for (var i = 0; i < buildings.length; i++) {
+      var b = buildings[i];
+      for (var wi = 0; wi < b.windows.length; wi++) {
+        var win = b.windows[wi];
+        // Fenster innerhalb des linken Bar-Bereichs oder des Spiel-Bildschirms überspringen
+        if (win.x < 448 || (win.x > SCR.x - 10 && win.x < SCR.x + SCR.b + 10 && win.y > SCR.y - 10 && win.y < SCR.y + SCR.h + 10)) continue;
+        var alpha = 0.25;
+        if (win.blink) {
+          alpha = 0.1 + 0.35 * (0.5 + 0.5 * Math.sin(tSec * 0.7 + win.phase));
+        }
+        if (win.x > 740 && win.x < 1380 && win.y > 40 && win.y < 340) alpha *= 0.35;
+        ctx.fillStyle = win.hue;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(win.x, win.y, win.w, win.h);
+      }
+      if (b.sign && b.sign.x > 460) {
+        var sa = 0.35 + 0.25 * Math.sin(tSec * 0.9 + b.sign.phase);
+        if (b.sign.x > 730 && b.sign.x < 1390 && b.sign.y < 340) sa *= 0.28;
+        ctx.fillStyle = b.sign.color;
+        ctx.globalAlpha = sa;
+        ctx.fillRect(b.sign.x, b.sign.y, b.sign.w, b.sign.h);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // 4. Sanfter Regen (rein zeitbasiert via Modulo)
+    ctx.lineWidth = 1.4;
+    for (var ri = 0; ri < rain.length; ri++) {
+      var drop = rain[ri];
+      var ry = ((drop.y + tSec * drop.speed) % (H + 80)) - 40;
+      var rx = ((drop.x - tSec * (drop.speed * 0.12)) % W + W) % W;
+      // Nicht über Theke, Chat-Tafel oder Bildschirm legen
+      if (rx < 450) continue;
+      if (rx > SCR.x && rx < SCR.x + SCR.b && ry > SCR.y && ry < SCR.y + SCR.h) continue;
+      var ra = drop.alpha;
+      if (rx > 740 && rx < 1380 && ry > 40 && ry < 340) ra *= 0.4;
+      ctx.strokeStyle = "rgba(" + drop.tint + "," + ra.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - drop.len * 0.12, ry + drop.len);
+      ctx.stroke();
+    }
+
+    // 5. Ruhiger Puls auf der Theken-Neonlinie & am Bildschirm-Rahmen
+    var pulse = 0.55 + 0.45 * Math.sin(tSec * 1.4);
+    ctx.fillStyle = "rgba(255, 42, 133," + (0.25 + 0.35 * pulse).toFixed(3) + ")";
+    ctx.fillRect(0, 654, 495, 4);
+
+    ctx.strokeStyle = "rgba(0, 240, 255," + (0.35 + 0.4 * pulse).toFixed(3) + ")";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(SCR.x - 2, SCR.y - 2, SCR.b + 4, SCR.h + 4);
+
+    // 6. Sehr sanfter Dampf / Nebel über der Theke
+    for (var si = 0; si < steam.length; si++) {
+      var st = steam[si];
+      var prog = ((now + st.offset) % st.period) / st.period;
+      var sx = st.x + Math.sin(prog * Math.PI * 2 + st.offset) * 14;
+      var sy = 636 - prog * 95;
+      var sAlpha = Math.sin(prog * Math.PI) * 0.055;
+      ctx.fillStyle = "rgba(180, 230, 255," + sAlpha.toFixed(4) + ")";
+      ctx.beginPath();
+      ctx.arc(sx, sy, st.r * (0.7 + prog * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 7. Dezentes Neon-Regal-Schimmern hinter der Theke
+    var shelfGlow = 0.06 + 0.04 * Math.sin(tSec * 0.8);
+    ctx.fillStyle = "rgba(255, 42, 133," + shelfGlow.toFixed(3) + ")";
+    ctx.fillRect(10, 335, 390, 290);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

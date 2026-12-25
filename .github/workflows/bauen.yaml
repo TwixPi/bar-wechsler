@@ -1,0 +1,43 @@
+# Baut und prüft alles aus dem Code hier. Bei einer Marke v… wird daraus der Download, mit Herkunftsnachweis
+name: Bauen
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  bauen:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh } }
+    env: { PYTHONIOENCODING: utf-8, GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: plugin/.deps
+          key: deps-${{ hashFiles('plugin/buildspec.json', 'plugin/cmake/**') }}
+      - name: OBS-Plugin
+        working-directory: plugin
+        run: cmake --preset windows-x64 && cmake --build --preset windows-x64 --parallel
+      - name: Dienst
+        working-directory: dienst
+        run: cargo build --release --locked
+      - name: Prüfen
+        run: |
+          pip install -q websockets pillow
+          python test/decktest.py; if ($LASTEXITCODE) { exit 1 }
+          python werkzeug/unsichtbar.py --sek 90 -- python test/diensttest.py; if ($LASTEXITCODE) { exit 1 }
+      - run: python werkzeug/paket.py plugin/build_x64/RelWithDebInfo/bar-wechsler.dll
+      - uses: actions/upload-artifact@v4
+        with: { name: paket, path: fertig/*.zip }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with: { subject-path: fertig/*.zip }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $z = Get-Item fertig/*.zip; "$((Get-FileHash $z).Hash.ToLower())  $($z.Name)" | Set-Content SHA256SUMS.txt
+          gh release create $env:GITHUB_REF_NAME $z.FullName SHA256SUMS.txt --title "Bar-Wechsler $env:GITHUB_REF_NAME" --notes "Entpacken, Einrichten.cmd starten. Oder den Text aus PROMPT.md bei deiner KI einfügen."

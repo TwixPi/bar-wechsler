@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Diese Seite liegt in OBS als Browserquelle, einmal als bar.html (ganz hinten) und einmal als bar-vorn.html (Tresen vor dem Avatar).
+     Sie liest nur Dateien aus diesem Ordner. Der Dienst darf also ausfallen, die Bar läuft weiter. Lädt eine Bar nicht oder hängt sie, kommt die Backup-Bar.
+     Bars laufen eingesperrt: kein Netz, keine Dateien. -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src data: blob: http://absolute; worker-src blob: data:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<style>html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent}iframe{position:absolute;inset:0;border:0;width:1920px;height:1080px;opacity:0;transition:opacity .3s linear}</style>
+<script>
+const VORN=location.pathname.includes('vorn'),KOPF=`{{KOPF}}`,warte=(ms)=>new Promise((g)=>setTimeout(g,ms));
+const WO=location.href.split(/[?#]/)[0].replace(/[^/]*$/,'');
+const lies=async(p)=>{const r=await fetch(WO+p,{cache:'no-store'});const t=r.ok?await r.text():'';if(!t)throw Error('fehlt: '+p);return t};
+let jetzt=null,nr=null,lauf=0,backup='',sichtbarSeit=Date.now();
+const funk=new BroadcastChannel('bar-wechsler'); // beide Quellen fallen gemeinsam zurück
+document.addEventListener('visibilitychange',()=>{sichtbarSeit=Date.now()});
+addEventListener('message',(e)=>{for(const f of document.querySelectorAll('iframe'))if(e.source===f.contentWindow&&e.data==='puls')f.puls=Date.now()});
+function maske(p){ // nur, was vor dem Avatar und dem Bildschirm liegt
+  const c=document.createElement('canvas');c.width=1920;c.height=1080;const g=c.getContext('2d'),s=p.bildschirm;
+  g.fillRect(0,0,1920,1080);g.globalCompositeOperation='destination-out';if(p.dahinter)g.fill(new Path2D(p.dahinter));if(s)g.fillRect(s.x,s.y,s.b,s.h);
+  g.globalCompositeOperation='source-over';if(p.davor)g.fill(new Path2D(p.davor));return `url(${c.toDataURL()})`}
+async function lade(id){
+  let p={};try{p=JSON.parse(await lies(`bars/${id}/platz.json`))}catch{}
+  let html,m='';
+  if(!VORN)html=await lies(`bars/${id}/bar.html`);
+  else if(p.vorn)html=await lies(`bars/${id}/vorn.html`); // steht in platz.json: Nach einer fehlenden Datei zu fragen dauert in OBS 2,6 s
+  else if(p.dahinter){html=await lies(`bars/${id}/bar.html`);m=maske(p)}else return null;
+  const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.setAttribute('allow','');f.id_=id;f.puls=0;
+  if(m)f.style.maskImage=f.style.webkitMaskImage=m;
+  f.srcdoc=KOPF+html;document.body.append(f);
+  for(const t=Date.now();!f.puls;await warte(30))if(Date.now()-t>6000){f.remove();throw Object.assign(Error('antwortet nicht'),{haengt:true})}
+  return f}
+async function zeige(id,um){
+  const l=++lauf;let f;
+  try{f=await lade(id)}catch(e){console.error('Bar',id,e.message);if(l===lauf){funk.postMessage({statt:id,haengt:e.haengt});if(id===backup)await warte(5000);if(l===lauf)await ersatz(e.haengt)}return}
+  if(l===lauf)await warte(Math.min(3000,Math.max(0,um-Date.now())));
+  if(l!==lauf)return f&&f.remove();
+  const alt=jetzt;jetzt=f;if(f)f.style.opacity=1;
+  await warte(VORN?0:320);if(alt){alt.style.opacity=0;await warte(320);alt.remove()}}
+let wunsch='';
+// Alle Bars laufen im selben Browserprozess. Hängt er, lädt darin auch das Backup nicht: Erst müssen in beiden Quellen alle Seiten weg, dann beendet OBS ihn
+async function ersatz(haengt){const l=++lauf;if(haengt){for(const f of document.querySelectorAll('iframe'))f.remove();jetzt=null;await warte(2500)}if(l===lauf)zeige(backup||wunsch,0)}
+funk.onmessage=(e)=>{if(e.data.statt===wunsch||e.data.haengt)ersatz(e.data.haengt)};
+(async()=>{for(;;){
+  try{const a=JSON.parse(await lies('an.json'));backup=a.backup||'';if(a.nr!==nr){nr=a.nr;wunsch=a.bar;zeige(a.bar,a.um||0)}}catch{} // halb geschrieben oder weg: einfach weiterlaufen
+  // Hängt die Bar? Nur zählen, solange OBS die Quelle zeigt, sonst bremst der Browser die Uhr
+  if(jetzt&&document.visibilityState==='visible'&&Date.now()-sichtbarSeit>9000&&Date.now()-jetzt.puls>8000){console.error('Bar',jetzt.id_,'hängt');funk.postMessage({statt:jetzt.id_,haengt:true});jetzt.puls=Date.now();ersatz(true)}
+  await warte(200)}})();
+</script>

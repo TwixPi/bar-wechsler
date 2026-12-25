@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "SDKVersion": 2,
+  "UUID": "dev.twixpi.barwechsler",
+  "Name": "Bar-Wechsler",
+  "Author": "TwixPi",
+  "Version": "1.0.0.0",
+  "Description": "Ein Druck, und die Bar im Stream wechselt.",
+  "Category": "Bar-Wechsler",
+  "CategoryIcon": "imgs/liste",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": { "Version": "20" },
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Actions": [
+    {
+      "UUID": "dev.twixpi.barwechsler.bar",
+      "Name": "Bar",
+      "Icon": "imgs/liste",
+      "Tooltip": "Auf so viele Tasten ziehen, wie du Bars hast. Sie füllen sich von selbst.",
+      "States": [{ "Image": "imgs/taste", "ShowTitle": false }],
+      "Controllers": ["Keypad"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+target/
+/fertig/
+__pycache__/
+*.log
+plugin/build_x64/
+plugin/.deps/

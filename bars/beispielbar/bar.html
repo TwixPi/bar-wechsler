@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Beispielbar</title>
+<!-- Eine kleine Bar ganz ohne Bilder. Sie zeigt, wie eine Bar gebaut ist: 1920 x 1080, alles aus der Zeit berechnet, nichts aus dem Internet -->
+<style>
+  body { margin: 0; overflow: hidden; background: #12152b }
+  canvas { display: block }
+</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+  const k = document.getElementById('c').getContext('2d');
+  const kasten = (f, x, y, b, h) => ((k.fillStyle = f), k.fillRect(x, y, b, h));
+  let letztes = 0;
+  function male(t) {
+    t = Date.now() % 1e8; // Uhrzeit statt Ladezeit: Die Seite läuft zweimal, hinten und als Tresen, und muss gleich aussehen
+    requestAnimationFrame(male);
+    if (t - letztes < 33) return; // höchstens 30 Bilder pro Sekunde
+    letztes = t;
+    const h = k.createLinearGradient(0, 0, 0, 1080);
+    h.addColorStop(0, '#12152b');
+    h.addColorStop(0.7, '#5b3350');
+    kasten(h, 0, 0, 1920, 1080);
+    for (let i = 0; i < 70; i++) {
+      k.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + i * 2.4);
+      kasten('#fff', (i * 367) % 1920, (i * 151) % 330, 3, 3);
+    }
+    k.globalAlpha = 1;
+    // Lichterkette
+    for (let i = 0; i < 25; i++) {
+      const x = i * 80, y = 34 + 26 * Math.sin((i % 6) / 6 * Math.PI);
+      k.fillStyle = ['#ffcf7a', '#ff8d6b', '#53e6cb'][i % 3];
+      k.globalAlpha = 0.65 + 0.35 * Math.sin(t / 700 + i);
+      k.beginPath();
+      k.arc(x, y, 9, 0, 7);
+      k.fill();
+    }
+    k.globalAlpha = 1;
+    // Boden, Regal und Theke. Der Avatar steht zwischen Regal und Theke
+    kasten('#24150f', 0, 1010, 1920, 70);
+    kasten('#3a2318', 0, 240, 516, 400);
+    for (let r = 0; r < 2; r++) {
+      kasten('#7a4a29', 0, 370 + r * 130, 516, 12);
+      for (let i = 0; i < 11; i++) kasten(['#3f8f6b', '#b5533c', '#c79a3a', '#4c6fa8'][(i * 3 + r) % 4], 16 + i * 46, 305 + r * 130, 22, 65);
+    }
+    kasten('#5b3420', 0, 640, 516, 440);
+    kasten('#a4632f', 0, 640, 516, 22);
+    // Tafel für den Chat und Bildschirm fürs Spiel
+    kasten('#a4632f', 52, 784, 412, 244);
+    kasten('#14181b', 64, 796, 388, 220);
+    kasten('#a4632f', 521, 350, 1152, 662);
+    kasten('#0b0c10', 537, 366, 1120, 630);
+  }
+  requestAnimationFrame(male);
+</script>
+</html>

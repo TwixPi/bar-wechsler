@@ -1,0 +1,43 @@
+Bar-Wechsler-Lizenz: frei nutzen, Urheber öffentlich nennen
+Copyright (c) 2026 TwixPi (https://github.com/TwixPi)
+
+Der Code dieses Projekts und der Szenenwechsler (Wechsel zwischen den Bars)
+stammen von TwixPi.
+
+Jeder darf diese Software kostenlos benutzen, kopieren, verändern, selbst hosten
+und weitergeben, wenn er sich an diese Bedingungen hält:
+
+1. Öffentlich nennen. Wer die Software oder Teile davon öffentlich einsetzt, zum
+   Beispiel in einem Stream, Video oder auf einer Webseite, nennt den Urheber
+   dort, wo sein Publikum es ohne Anmeldung finden kann, zum Beispiel in den
+   Kanal-Infos, der Videobeschreibung oder im Impressum. Der Hinweis lautet
+   sinngemäß:
+
+       Code und Szenenwechsler von TwixPi, https://github.com/TwixPi/bar-wechsler
+
+2. Hinweise stehen lassen. Diese Lizenz und die Hinweise auf TwixPi in den
+   Dateien und auf den Seiten der Software bleiben erhalten und sichtbar.
+
+3. Weitergabe. Wer die Software oder Teile davon weitergibt, auch verändert,
+   legt diese Lizenz bei. Veränderte Fassungen werden als verändert
+   gekennzeichnet. Niemand darf den Eindruck erwecken, der Code oder der
+   Szenenwechsler stamme von ihm selbst.
+
+Wer dagegen verstößt, verliert die Erlaubnis. Sie lebt wieder auf, sobald der
+Verstoß innerhalb von 30 Tagen nach einem Hinweis behoben ist. Ausnahmen kann
+TwixPi schriftlich erlauben.
+
+Bilder, Schriften und Bars, die nicht in diesem Repo liegen, gehören nicht dazu.
+
+Diese Lizenz gilt nicht für das OBS-Plugin in plugin/ (im Paket: bar-wechsler.dll).
+Es steht unter GPL-2.0-or-later, Text in plugin/LICENSE (im Paket: LICENSE-Plugin).
+
+Die Software wird ohne jede Gewähr bereitgestellt. Soweit gesetzlich zulässig,
+haftet der Urheber nicht für Schäden aus ihrer Nutzung.
+
+--------------------------------------------------------------------------------
+English summary (the German text above is binding): You may use, copy, modify,
+self-host and share this software free of charge, provided that you (1) publicly
+credit "Code and scene switcher by TwixPi, https://github.com/TwixPi/bar-wechsler"
+wherever you use it publicly, (2) keep all notices visible, and (3) include this
+license when sharing and mark changes. No warranty, no liability.
