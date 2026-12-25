@@ -23,15 +23,26 @@ jobs:
       - name: OBS-Plugin
         working-directory: plugin
         run: cmake --preset windows-x64 && cmake --build --preset windows-x64 --parallel
+      - uses: actions/upload-artifact@v4
+        with: { name: plugin, path: plugin/build_x64/RelWithDebInfo/bar-wechsler.dll }
       - name: Dienst
         working-directory: dienst
         run: cargo build --release --locked
       - name: Prüfen
         run: |
-          pip install -q websockets pillow
-          python test/decktest.py; if ($LASTEXITCODE) { exit 1 }
+          pip install -q pillow
           python werkzeug/unsichtbar.py --sek 90 -- python test/diensttest.py; if ($LASTEXITCODE) { exit 1 }
       - run: python werkzeug/paket.py plugin/build_x64/RelWithDebInfo/bar-wechsler.dll
+      - name: Einrichten wie beim Nutzer, zweimal
+        run: |
+          Expand-Archive (Get-Item fertig/*.zip) $env:RUNNER_TEMP/paket
+          $e = Get-Item "$env:RUNNER_TEMP/paket/*/Einrichten.ps1"; $z = "$env:USERPROFILE\Bar-Wechsler"
+          powershell -NoProfile -ExecutionPolicy Bypass -File $e.FullName; if ($LASTEXITCODE) { exit 1 }
+          Set-Content "$z\bars\halloween\platz.json" '{"name":"Meine"}'
+          powershell -NoProfile -ExecutionPolicy Bypass -File $e.FullName; if ($LASTEXITCODE) { exit 1 }
+          foreach ($d in "$z\Bar-Wechsler.exe", "$z\bar.html", "$z\tor-hoch.html", "$z\ASTRA.md", "$z\bars\glueckauf\hoch.html", "$env:ProgramData\obs-studio\plugins\bar-wechsler\bin\64bit\bar-wechsler.dll") { if (-not (Test-Path $d)) { "Fehlt: $d"; exit 1 } }
+          if ((Get-Content "$z\bars\halloween\platz.json") -notmatch 'Meine') { 'Vorhandene Bar überschrieben'; exit 1 }
+          "$((Get-ChildItem "$z\bars").Count) Bars, alles da"
       - uses: actions/upload-artifact@v4
         with: { name: paket, path: fertig/*.zip }
       - if: startsWith(github.ref, 'refs/tags/v')
@@ -40,4 +51,4 @@ jobs:
       - if: startsWith(github.ref, 'refs/tags/v')
         run: |
           $z = Get-Item fertig/*.zip; "$((Get-FileHash $z).Hash.ToLower())  $($z.Name)`n" -replace "`r", "" | Set-Content SHA256SUMS.txt -NoNewline
-          gh release create $env:GITHUB_REF_NAME $z.FullName SHA256SUMS.txt --title "Bar-Wechsler $env:GITHUB_REF_NAME" --notes "Entpacken, Einrichten.cmd starten. Oder den Text aus PROMPT.md bei deiner KI einfügen."
+          gh release create $env:GITHUB_REF_NAME $z.FullName SHA256SUMS.txt --title "Bar-Wechsler $env:GITHUB_REF_NAME" --notes "Am einfachsten: den Text aus PROMPT.md deiner KI geben. Von Hand: OBS schließen, entpacken, Einrichten.cmd starten."

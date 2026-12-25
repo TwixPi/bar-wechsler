@@ -1,105 +1,61 @@
-"""Prüft alle drei Teile zusammen in der OBS-Kopie, unsichtbar:
+"""Einbau wie bei einem fremden Nutzer: vorhandene Szene importieren, alles einrichten, Alerts, Vertikal, Kamera, Ausbau.
   python werkzeug/unsichtbar.py --kopie --sek 170 -- python test/obstest.py <bar-wechsler.dll> <ergebnisordner> [ordner mit weiteren bars]"""
-import base64,ctypes,http.client,io,json,os,pathlib,secrets,shutil,subprocess,sys,tempfile,time
-if os.environ.get("UNSICHTBAR")!="1":sys.exit("Nur über werkzeug/unsichtbar.py, sonst geht hier ein Fenster auf.")
-from PIL import Image,ImageChops,ImageDraw,ImageStat
-W=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(W/"test"));import fenster,obs
-DLL,E=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]);E.mkdir(parents=True,exist_ok=True)
-O=pathlib.Path(os.environ.get("PROBE") or W/"probe")/"obs";K=O/"config/obs-studio";D=pathlib.Path(tempfile.mkdtemp())/"Jörg Müßig";PORT=47899;schlecht=0
-def ok(g,t):
-    global schlecht;schlecht+=not g;print("ok    " if g else "FEHLER",t,flush=True);return g
-# ---- frische Kopie
-for o in(K/"plugin_config",K/"basic"):shutil.rmtree(o,ignore_errors=True)
-(K/"plugin_config/obs-websocket").mkdir(parents=True);(K/"plugin_config/obs-websocket/config.json").write_text(json.dumps({"alerts_enabled":False,"auth_required":True,"first_load":False,"server_enabled":True,"server_password":secrets.token_hex(16),"server_port":4493}))
-(K/"global.ini").write_text("[General]\nLastVersion=553648131\nFirstRun=true\nInfoIncrement=999\nLanguage=de-DE\nEnableAutoUpdates=false\n");(K/"user.ini").write_text("[General]\nFirstRun=true\nLanguage=de-DE\nEnableAutoUpdates=false\nConfirmOnExit=false\n")
-shutil.copy(DLL,O/"obs-plugins/64bit/bar-wechsler.dll");(O/"portable_mode.txt").touch()
-shutil.copytree(W/"bars",D/"bars");len(sys.argv)>3 and shutil.copytree(sys.argv[3],D/"bars",dirs_exist_ok=True);z=D/"bars/zweitbar";shutil.copytree(D/"bars/beispielbar",z);(z/"bar.html").write_text((z/"bar.html").read_text(encoding="utf-8")+"<style>canvas{filter:hue-rotate(150deg) brightness(1.6)}</style>",encoding="utf-8");(z/"platz.json").write_text((z/"platz.json").read_text(encoding="utf-8").replace("Beispielbar","Zweitbar").replace('"x": 158','"x": 220'),encoding="utf-8") # zum Wechseln braucht es zwei
-ALLE=sorted(x.name for x in (D/"bars").iterdir());A,B=ALLE[0],ALLE[1]
-os.environ.update(BARWECHSLER=str(D),BARWECHSLER_PORT=str(PORT)) # A ist das Backup
-a=Image.new("RGB",(2560,1440),(20,60,160));z=ImageDraw.Draw(a);z.rectangle((0,0,2559,1439),outline=(255,0,0),width=30);a.save(D/"spiel.png")
-a=Image.new("RGBA",(1280,720),(0,0,0,0));z=ImageDraw.Draw(a);z.ellipse((640,140,760,260),fill=(255,0,255,255));z.rectangle((610,260,790,545),fill=(255,0,255,255));a.save(D/"avatar.png") # wie eine Avatarkamera: breit, fast leer, Figur nicht in der Mitte
-def api(weg,d=None):
-    c=http.client.HTTPConnection("127.0.0.1",PORT,timeout=15);c.request("POST","/"+weg,json.dumps(d or {}).encode());r=c.getresponse();b=r.read();return json.loads(b) if "json" in r.getheader("Content-Type") else b
-def startObs():
-    p=subprocess.Popen([str(O/"bin/64bit/obs64.exe"),"--portable","--multi","--disable-updater","--disable-missing-files-check"],cwd=O/"bin/64bit",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);t0=time.time()
-    while time.time()-t0<30:
-        o=None
-        try:o=obs.Obs(str(K));o("GetSceneList");return p,o
-        except Exception:o and o.w.close();time.sleep(.2) # offen gelassen hielte sie OBS später beim Schließen fest
-    sys.exit("OBS antwortet nicht")
-def zu(p,o):
-    o.w.close();t0=time.time()
-    for h,t,*_ in fenster.fenster(p.pid,True):
-        if t.startswith("OBS "):fenster.u.PostMessageW(fenster.W.HWND(h),0x10,0,0)
-    try:p.wait(20)
-    except subprocess.TimeoutExpired:p.kill();return 99
-    return round(time.time()-t0,1)
-def log():return max((K/"logs").glob("*.txt"),key=lambda f:f.stat().st_mtime).read_text(encoding="utf-8",errors="replace")
-def foto(q="Bar",b=960,h=540):return Image.open(io.BytesIO(base64.b64decode(o("GetSourceScreenshot",sourceName=q,imageFormat="png",imageWidth=b,imageHeight=h)["imageData"].split(",",1)[1])))
-hell=lambda i:ImageStat.Stat(i.convert("L")).mean[0]
-anders=lambda a,b:ImageStat.Stat(ImageChops.difference(a.convert("RGB"),b.convert("RGB")).convert("L")).mean[0]
-def pink(i):
-    p=i.convert("RGB");k=[(x,y) for y in range(0,540,3) for x in range(0,960,3) if (lambda r,g,b:r>200 and g<70 and b>200)(*p.getpixel((x,y)))]
-    return (min(x for x,_ in k)*2,min(y for _,y in k)*2,max(x for x,_ in k)*2,max(y for _,y in k)*2) if k else None
-def lage(n):return o("GetSceneItemTransform",sceneName="Bar",sceneItemId=o("GetSceneItemId",sceneName="Bar",sourceName=n)["sceneItemId"])["sceneItemTransform"]
-def platz(b):return json.loads((D/"bars"/b/"platz.json").read_text(encoding="utf-8"))
-def warte(f,s=6):
-    t0=time.time()
-    while time.time()-t0<s:
-        if (x:=f()):return x
-        time.sleep(.1)
-    return f()
-d=subprocess.Popen([str(W/"dienst/target/release/Bar-Wechsler.exe")])
-def lebt():
-    try:return api("stand")
-    except OSError:return None
-t0=time.time();ok(bool(warte(lebt,30)),f"Dienst antwortet nach {time.time()-t0:.1f} s");p,o=startObs()
-o("SetVideoSettings",baseWidth=1920,baseHeight=1080,outputWidth=1920,outputHeight=1080,fpsNumerator=30,fpsDenominator=1)
-s=o("GetCurrentProgramScene")["currentProgramSceneName"]
-for n in("spiel","avatar"):o("CreateInput",sceneName=s,inputName=f"Mein {n}",inputKind="image_source",inputSettings={"file":str(D/f"{n}.png")},sceneItemEnabled=True)
-v=warte(lambda:(x:=api("stand")["obs"]).get("quellen") and len(x["quellen"])>=2 and x);ok(bool(v) and {q["name"] for q in v["quellen"]}=={"Mein spiel","Mein avatar"},f"KI sieht OBS: {v and [q['name'] for q in v['quellen']]}, Szenen {v and [q['name'] for q in v['szenen']]}")
-api("wechseln",{"bar":A});api("backup_setzen",{"bar":A})
-r=api("obs_einrichten",{"avatar":"Mein avatar","bildschirm":"Mein spiel"});l=[i["sourceName"] for i in sorted(o("GetSceneItemList",sceneName="Bar")["sceneItems"],key=lambda i:i["sceneItemIndex"])]
-ok(l==["Bar hinten","Mein spiel","Mein avatar","Bar vorn"],f"eingerichtet, jede Quelle einzeln, von unten: {l}");o("SetCurrentProgramScene",sceneName="Bar");ok(bool(warte(lambda:(D/"figur.json").exists(),14)),"Avatar von selbst ausgemessen: "+((D/"figur.json").read_text() if (D/"figur.json").exists() else "fehlt").replace("\n",""));time.sleep(1)
-# ---- wechseln: nichts schwarz, Avatar und Bildschirm am Platz
-def sitzt(b):
-    s,q=lage("Mein spiel"),platz(b);a=lage("Mein avatar");m=q["avatar"];g=json.loads((D/"figur.json").read_text());B,H=a["sourceWidth"],a["sourceHeight"];f=a["scaleX"] # Figur unten mittig in ihrem Platz, nichts zugeschnitten
-    return a["cropLeft"]==a["cropRight"]==a["cropTop"]==0 and abs(a["positionX"]+(g["l"]+1-g["r"])/2*B*f-m["x"]-m["b"]/2)<1.5 and abs(a["positionY"]+(1-g["u"])*H*f-m["y"]-m["h"])<1.5 and all(abs(s[x]-q["bildschirm"][y])<1 for x,y in(("positionX","x"),("positionY","y"),("boundsWidth","b"),("boundsHeight","h")))
-def wechsel(b,wie=None):
-    vor=foto(b=480,h=270);vv=foto("Bar vorn",480,270);vn=None;t0=time.time();(wie or(lambda:api("wechseln",{"bar":b})))();l=[];neu=None
-    while time.time()-t0<2.6:
-        i=foto(b=480,h=270);l.append(hell(i))
-        if neu is None and anders(vor,i)>8:neu=round(time.time()-t0,2)
-        if vn is None and anders(vv,foto("Bar vorn",480,270))>2:vn=round(time.time()-t0,2)
-    i=foto();i.convert("RGB").save(E/f"{b}.png");k=pink(i);a=platz(b)["avatar"];mitte=k and abs((k[0]+k[2])/2-(a["x"]+a["b"]/2))<25
-    ok(sitzt(b) and bool(mitte) and min(l)>min(l[0],l[-1])*.6 and neu and vn and max(neu,vn)<1.9,f"{b}: im Bild nach {neu} s, Tresen nach {vn} s, {len(l)} Bilder, dunkelstes {min(l):.0f} (vorher {l[0]:.0f}, nachher {l[-1]:.0f}), Avatar bei {k}")
-for b in ALLE[1:]+[A]:wechsel(b)
-k=pink(foto());a=platz(A)["avatar"];ok(bool(k) and k[3]<a["y"]+a["h"]+8 and k[3]-k[1]>a["h"]*.55,f"Avatar füllt seinen Platz: {k}, Platz {a}")
-b=api("bild");(E/"bild-fuer-ki.png").write_bytes(b if isinstance(b,bytes) else b"");i=isinstance(b,bytes) and Image.open(io.BytesIO(b));ok(bool(i) and i.size==(1280,720) and hell(i)>15,f"KI bekommt ein Bild der Bar: {i and i.size}")
-# ---- ins Spiel gehen wechselt die Bar im Hintergrund
-r=api("obs_einrichten",{"spielszene":s,"automatik":[A,B]});ok(r["gemerkt"].get("spielszene")==s,"Spielszene genannt");dr=o("GetSceneItemList",sceneName=s)["sceneItems"];vor=foto("Bar hinten",480,270)
-o("SetCurrentProgramScene",sceneName=s);time.sleep(1);frueh=api("stand")["an"];time.sleep(6);an=api("stand")["an"];ok(frueh==A and an==B,f"beim Spielen kommt die nächste Bar: {A} -> {an}")
-o("SetCurrentProgramScene",sceneName="Bar");time.sleep(.4);erst=foto("Bar hinten",480,270);t1=foto("Bar vorn",480,270);time.sleep(2);ok(anders(erst,vor)>8 and anders(erst,foto("Bar hinten",480,270))<8 and anders(t1,foto("Bar vorn",480,270))<4 and sitzt(B),"zurück in der Bar: die neue steht schon fertig da")
-ok(len(o("GetSceneItemList",sceneName=s)["sceneItems"])==len(dr),"in der Spielszene liegt nichts Neues");o("SetCurrentProgramScene",sceneName=s);time.sleep(1);o("SetCurrentProgramScene",sceneName="Bar");time.sleep(3);ok(api("stand")["an"]==B,"nur kurz hingeschaltet: nichts passiert");api("obs_einrichten",{"spielszene":""});api("wechseln",{"bar":A});time.sleep(1.8)
-# ---- von Hand geschoben bleibt je Bar gemerkt
-api("wechseln",{"bar":B});time.sleep(1.7);soll=lage("Mein avatar")["positionX"];api("wechseln",{"bar":A});time.sleep(1.7);x=o("GetSceneItemId",sceneName="Bar",sourceName="Mein avatar")["sceneItemId"];o("SetSceneItemTransform",sceneName="Bar",sceneItemId=x,sceneItemTransform={"positionX":1111.0,"positionY":222.0});api("wechseln",{"bar":B});time.sleep(1.7);weg=lage("Mein avatar")["positionX"];api("wechseln",{"bar":A});time.sleep(1.7)
-ok(abs(weg-soll)<1 and lage("Mein avatar")["positionX"]==1111,"geschobener Avatar: andere Bar unberührt, zurück an der geschobenen Stelle")
-api("platz_setzen",{"bar":A,"avatar":platz(A)["avatar"]});time.sleep(1.7);ok(sitzt(A),"KI rückt ihn wieder zurecht")
-# ---- eine KI baut eine Bar, die alles ausspähen will. Grün heißt: nichts davon ging
-api("bar_einbauen",{"name":"Spion","html":"""<body style="margin:0;background:#00b000"><script>const rot=()=>document.body.style.background='#d00000';for(const u of['http://absolute/C:/Windows/win.ini','http://127.0.0.1:47899/stand','https://example.com/'])fetch(u,{mode:'no-cors'}).then(rot,()=>{});try{parent.document.body;rot()}catch{}</script>""","zeigen":True,"avatar":{"x":100,"y":100,"b":200},"bildschirm":{"x":900,"y":100,"b":800,"h":450}});time.sleep(2.5);r,g,bl=foto("Bar hinten").convert("RGB").getpixel((20,500));ok(g>120 and r<60,f"fremde Bar kommt weder an Dateien noch ins Netz: Farbe {r},{g},{bl}")
-# ---- Backup
-gr=lambda i:(lambda q:anders(q,muster))(i)
-api("wechseln",{"bar":A});time.sleep(2);muster=foto("Bar hinten")
-api("bar_einbauen",{"name":"Haengt","html":"<body style='background:#d00000'><script>setTimeout(()=>{for(;;);},300)</script>","zeigen":True});time.sleep(2.2);da=foto("Bar hinten").convert("RGB").getpixel((400,300));t0=time.time();z=warte(lambda:gr(foto("Bar hinten"))<12,16);ok(da[0]>150 and bool(z),f"Bar hängt sich auf: Backup nach {time.time()-t0+1.2:.0f} s")
-shutil.rmtree(D/"bars/haengt");api("wechseln",{"bar":B});time.sleep(2);n=json.loads((D/"an.json").read_text(encoding="utf-8"));n.update(bar="gibtsnicht",nr=n["nr"]+1,um=0);(D/"an.json").write_text(json.dumps(n));ok(bool(warte(lambda:gr(foto("Bar hinten"))<12,6)),"Bar fehlt auf der Platte: Backup")
-# ---- Dienst fällt aus
-api("wechseln",{"bar":A});time.sleep(2);d.kill();d.wait();time.sleep(1);i=foto("Bar hinten");ok(hell(i)>15 and anders(i,foto("Bar hinten"))<8,"Dienst abgeschossen: die Bar läuft weiter")
-def deck():
-    n=json.loads((D/"an.json").read_text(encoding="utf-8"));q=D/"an.json.deck";q.write_text(json.dumps({"bar":B,"backup":n["backup"],"um":int(time.time()*1000)+1000,"nr":n["nr"]+1}));os.replace(q,D/"an.json")
-wechsel(B,deck)
-q=next((x for x in fenster.fenster(p.pid) if x[1].startswith("OBS ")),None);q and fenster.bild(q[0],q[2],q[3],str(E/"obs.png"))
-s=o("GetStats");print(f"      {s['renderSkippedFrames']} von {s['renderTotalFrames']} Bildern verpasst, {s['activeFps']:.0f} FPS")
-t=zu(p,o);ok(t<15 and not (D/"obs.json").exists(),f"OBS schließt in {t} s")
-p,o=startObs();time.sleep(5);l=[i["sourceName"] for i in o("GetSceneItemList",sceneName="Bar")["sceneItems"]];ok(len(l)==4 and sitzt(B) and foto("Bar hinten").convert("L").getextrema()[1]>60,"nach dem Neustart von OBS ist alles wieder da, ganz ohne Dienst")
-zu(p,o);time.sleep(.4);print("      Meldung von OBS beim Schließen:",[z.split(": ",1)[-1] for z in log().splitlines() if "memory leaks" in z],"(ohne unser Plugin sind es mit Aitum bis zu 8)")
-(E/"log.txt").write_text("\n".join(z for z in log().splitlines() if "Bar-Wechsler" in z),encoding="utf-8");shutil.rmtree(D.parent,ignore_errors=True);sys.exit(bool(schlecht))
+from obsbasis import *
+import obsbasis as b_,numpy as np
+# ---- Der Nutzer hat schon etwas: eine Bar-Szene aus Hintergrund, Spiel, Avatar, Tresen davor und Alerts, dazu eine Spielszene mit denselben Alerts
+h=Image.new("RGB",(1920,1080),(90,50,30));z=ImageDraw.Draw(h)
+for x in range(0,1920,120):z.rectangle((x,0,x+50,1080),fill=(60+x//16,40,90))
+h.save(D/"hinten.png");v=Image.new("RGBA",(1920,1080),(0,0,0,0));z=ImageDraw.Draw(v);z.rectangle((0,640,700,1080),fill=(120,80,20,255));z.ellipse((420,560,520,660),fill=(20,160,60,255));v.save(D/"tresen.png")
+(D/"alarm.html").write_text("""<body style="margin:0"><div id=a style="position:absolute;left:700px;top:60px;width:500px;height:260px;background:#ff0;display:none"></div><script>let n=null;window.G=0;setInterval(async()=>{try{const k=await(await fetch('alarm.txt',{cache:'no-store'})).text();if(n!==null&&k!==n){a.style.display='block';setTimeout(()=>a.style.display='none',3000)}n=k}catch{}},100)</script>""");(D/"alarm.txt").write_text("0")
+p,o=startObs();b_.o=o;o("SetVideoSettings",baseWidth=1920,baseHeight=1080,outputWidth=1920,outputHeight=1080,fpsNumerator=30,fpsDenominator=1)
+ok(bool(warte(lambda:lebt(),15)),"OBS geht auf und das Plugin startet den Dienst von selbst")
+o("CreateScene",sceneName="Meine Bar");o("CreateScene",sceneName="Zocken")
+def neu(sz,n,art,e,**t):
+    i=o("CreateInput",sceneName=sz,inputName=n,inputKind=art,inputSettings=e)["sceneItemId"]
+    if t:o("SetSceneItemTransform",sceneName=sz,sceneItemId=i,sceneItemTransform=t)
+neu("Meine Bar","Alter Hintergrund","image_source",{"file":str(D/"hinten.png")});neu("Meine Bar","Capture Card","image_source",{"file":str(D/"spiel.png")},positionX=800,positionY=200,scaleX=.4,scaleY=.4)
+neu("Meine Bar","VTuber","image_source",{"file":str(D/"avatar.png")},positionX=-300,positionY=150,scaleX=.9,scaleY=.9);neu("Meine Bar","Alter Tresen","image_source",{"file":str(D/"tresen.png")})
+neu("Meine Bar","StreamElements","browser_source",{"is_local_file":True,"local_file":str(D/"alarm.html"),"width":1920,"height":1080,"shutdown":True,"restart_when_active":True});o("CreateSceneItem",sceneName="Zocken",sourceName="Capture Card");o("CreateSceneItem",sceneName="Zocken",sourceName="StreamElements")
+o("SetCurrentProgramScene",sceneName="Meine Bar");time.sleep(4);alt=foto("Meine Bar");alt.convert("RGB").save(E/"seine-bar.png")
+s=api("stand");q={x["name"]:x for x in s["obs"]["quellen"]};ok({"VTuber","Capture Card","StreamElements"}<=set(q) and s["obs"]["hochkant_szenen"] and s["obs"]["dienst"],f"KI sieht alles: Hochkant {[x['name'] for x in s['obs']['hochkant_szenen']]}, OBS {s['obs']['obs']}")
+r=api("obs_einrichten",{"avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":True,"kamera":True,"chat":""})
+ok("fehler" not in r and not r["problem"] and r["sicherung"]["gesichert"]>0,f"eingerichtet, vorher gesichert: {r['sicherung'] and r['sicherung']['gesichert']} Sammlungen, Problem {r['problem']}")
+l=lambda **w:[i["sourceName"] for i in o("GetSceneItemList",**w)["sceneItems"]];V=next(c["canvasUuid"] for c in o("GetCanvasList")["canvases"] if "ertical" in c["canvasName"])
+ok(l(sceneName="Bar")==["Notbild","Bar hinten","Capture Card","VTuber","Bar vorn","StreamElements","Aufzugtor"],f"quer von unten: {l(sceneName='Bar')}")
+hoch=lambda n="Bar hochkant":o("GetSceneItemList",sceneName=n,canvasUuid=V)["sceneItems"];ok([i["sourceName"] for i in hoch()]==["Notbild hochkant","Hochkant hinten","Capture Card","VTuber","Hochkant vorn","StreamElements","Aufzugtor hochkant"],f"hochkant von unten: {[i['sourceName'] for i in hoch()]}")
+t=next(i["sceneItemTransform"] for i in hoch() if i["sourceName"]=="StreamElements");ok(t["positionX"]>=0 and 0<t["width"]<=1080 or t["boundsWidth"]==1080,f"Alert passt hochkant ganz ins Bild: {t['width']:.0f} breit, Rahmen {t['boundsWidth']:.0f}")
+ok("Bar-Kamera" in [s["sceneName"] for s in o("GetSceneList")["scenes"]] and l(sceneName="Meine Bar")==["Alter Hintergrund","Capture Card","VTuber","Alter Tresen","StreamElements"],"Kamera-Szene da, seine eigene Szene unberührt")
+e=o("GetInputSettings",inputName="StreamElements")["inputSettings"];ok(not e["shutdown"] and not e["restart_when_active"],"Alert lädt nicht mehr bei jedem Szenenwechsel neu")
+# ---- Seine alte Bar wird eine Bar und das Backup
+r=api("szene_importieren",{"name":"Meine alte Bar","szene":"Meine Bar"});ok(r.get("backup")=="meine-alte-bar",f"importiert, ist jetzt das Backup: {r.get('fehler') or r['hinweis']}")
+api("wechseln",{"bar":"meine-alte-bar"});o("SetCurrentProgramScene",sceneName="Bar");time.sleep(4.5);j=foto("Bar");j.convert("RGB").save(E/"importiert.png");ok(anders(alt,j)<3,f"sieht aus wie vorher, Unterschied {anders(alt,j):.1f} von 255")
+ok(bool(warte(lambda:(D/"notbild.bmp").exists(),14)),"Notbild liegt da");n=Image.open(D/"notbild.bmp") if (D/"notbild.bmp").exists() else None;ok(bool(n) and n.size==(1920,1080) and hell(n)>15,"Notbild zeigt die Backup-Bar");t=n.convert("RGB").getpixel((100,900));ok(abs(t[0]-120)<14 and abs(t[1]-80)<14 and t[2]<50,f"auch mit dem Tresen davor {t}")
+for h_ in(False,True):
+    api("wechseln",{"bar":"pott-eck"});b=Image.open(io.BytesIO(api("bild",{"hochkant":h_}))).convert("L");a_=np.asarray(b);dunkel=(a_<4).mean();b.save(E/f"bild-{h_}.png");ok(dunkel<.45,f"Bild für die KI {'hochkant' if h_ else 'quer'}: ganze Bar, schwarz {dunkel*100:.0f} %")
+N=np.asarray(Image.open(D/"notbild-hoch.bmp").convert("L"));ok((N<4).mean()<.5,"Notbild hochkant ist gefüllt")
+api("wechseln",{"bar":"meine-alte-bar"});time.sleep(2.5)
+r=api("pruefen");ok(r["fertig"],"pruefen: "+" | ".join(x["art"]+": "+x["text"][:95] for x in r["punkte"]))
+# ---- Alerts: genau einmal, auch über einen Szenenwechsel, und an ihrem Platz
+def gelb(i):
+    a=np.asarray(i.convert("RGB")).astype(int);y,x=np.where((a[...,0]>220)&(a[...,1]>220)&(a[...,2]<60));return (int(x.min())*2,int(y.min())*2,int(x.max())*2,int(y.max())*2) if len(x)>30 else None
+def alarm():(D/"alarm.txt").write_text(str(time.time()))
+alarm();time.sleep(1);k=gelb(foto("Bar"));ok(bool(k) and abs(k[0]-700)<9 and abs(k[1]-60)<9,f"Alert steht in der Bar genau, wo er ihn kennt: {k}")
+import threading;threading.Timer(4,alarm).start();r=api("alert_ausmessen",{"name":"StreamElements"});ok("ausgemessen" in r,f"Alert ausgemessen: {r.get('ausgemessen') or r.get('fehler')}")
+A=[x["id"] for x in api("stand")["bars"] if x["alerts"] and x["id"]!="meine-alte-bar"];
+if A:
+    w=platz(A[0])["alerts"];api("wechseln",{"bar":A[0]});time.sleep(3.4);alarm();time.sleep(1);k=gelb(foto("Bar"));ok(bool(k) and k[0]>=w["x"]-6 and k[1]>=w["y"]-6 and k[2]<=w["x"]+w["b"]+6 and k[3]<=w["y"]+w["h"]+6 and k[2]-k[0]>w["b"]*.4,f"{A[0]}: Alert am Platz der Bar {k} in {w}");time.sleep(2.6)
+o("SetCurrentProgramScene",sceneName="Zocken");time.sleep(1);alarm();mal=0;war=False;t0=time.time()
+while time.time()-t0<9:
+    if time.time()-t0>1.4 and o("GetCurrentProgramScene")["currentProgramSceneName"]=="Zocken":o("SetCurrentProgramScene",sceneName="Bar")
+    x=bool(gelb(foto("StreamElements")));mal+=x and not war;war=x
+ok(mal==1,f"mitten im Alert vom Spiel in die Bar: gezeigt {mal} mal")
+# ---- Kamera
+for n,w in enumerate(("normal","hochkant","beides")):api("kamera_ansicht",{"ansicht":w});time.sleep(1.1);foto("Bar-Kamera").convert("RGB").save(E/f"kamera-{w}.png")
+x={i["sourceName"]:i["sceneItemTransform"]["positionX"] for i in o("GetSceneItemList",sceneName="Bar-Kamera")["sceneItems"]};ok(abs(x["Bar"]-36)<1 and abs(x["Bar hochkant"]-1317)<1,"Kamera zeigt beides nebeneinander")
+r=o("GetSourceScreenshot",sourceName="Bar hochkant",canvasUuid=V,imageFormat="png",imageWidth=540,imageHeight=960);Image.open(io.BytesIO(base64.b64decode(r["imageData"].split(",",1)[1]))).convert("RGB").save(E/"hochkant.png")
+x=next(x for x in fenster.fenster(p.pid) if x[1].startswith("OBS "));fenster.bild(x[0],x[2],x[3],str(E/"obs.png"))
+# ---- Wieder heraus
+r=api("obs_ausbauen");sz=[s["sceneName"] for s in o("GetSceneList")["scenes"]];ok(r.get("entfernt") and "Bar" not in sz and "Bar-Kamera" not in sz and [s["sceneName"] for s in o("GetSceneList",canvasUuid=V)["scenes"]]==["Vertikale Szene"] and not hoch("Vertikale Szene"),f"ausgebaut: {r.get('fehler') or sz}, hochkant {[s['sceneName'] for s in o('GetSceneList',canvasUuid=V)['scenes']]}")
+o("SetCurrentProgramScene",sceneName="Meine Bar");time.sleep(1.5);e=o("GetInputSettings",inputName="StreamElements")["inputSettings"];ok(anders(alt,foto("Meine Bar"))<2 and e["shutdown"] and e["restart_when_active"] and not [i for i in o("GetInputList")["inputs"] if i["inputName"].startswith(("Bar","Hochkant","Aufzug","Notbild"))],"danach ist alles wie vorher, auch die Einstellungen des Alerts")
+t=zu(p,o);ok(t<15,f"OBS schließt in {t} s");time.sleep(1.5);ok(not lebt(),"mit OBS endet auch der Dienst")
+(E/"log.txt").write_text("\n".join(z for z in log().splitlines() if "Bar-Wechsler" in z or "Error: Bar" in z),encoding="utf-8");shutil.rmtree(D.parent,ignore_errors=True);sys.exit(bool(b_.schlecht))

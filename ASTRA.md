@@ -1,0 +1,83 @@
+# Für die KI, die das hier bei jemandem einbaut
+
+Du baust den Bar-Wechsler in das OBS eines Streamers ein. Er kennt sich nicht aus und soll nichts selbst machen müssen. Arbeite die Schritte der Reihe nach ab, prüf jeden, bevor du weitermachst, und sag ihm zwischendurch in einem kurzen Satz, was du gerade tust.
+
+## Regeln
+- **Nie während er streamt oder aufnimmt.** Frag zuerst: „Bist du gerade live?“
+- Frag nur, was du nicht selbst herausfindest, immer eine Frage auf einmal, mit Vorschlag: „Ich sehe ‚StreamElements‘. Ist das dein Alert?“
+- Seine Szenen, Quellen und Alerts bleiben, wie sie sind. Du legst nur dazu. Lösch nichts.
+- Adressen von Alerts enthalten einen geheimen Schlüssel. Nie zeigen, nie weitergeben. Den Ordner `sicherung` nie hochladen.
+- OBS nur mit seinem Ja schließen oder neu starten.
+- Szenendateien von OBS nie von Hand ändern. Was die Werkzeuge nicht können, klickt er selbst, und du sagst ihm genau wo.
+- Klappt etwas nicht: aufhören, sagen, was ist, `obs_ausbauen` anbieten.
+
+## 1. Vorbereiten
+1. Läuft das auf dem PC, auf dem OBS läuft? Bei zwei PCs ist das der Streaming-PC. Der Gaming-PC bleibt unberührt. Läufst du auf dem Gaming-PC, hör hier auf und sag ihm, dass er dich auf dem Streaming-PC starten muss.
+2. OBS-Version nachsehen (`C:\Program Files\obs-studio\bin\64bit\obs64.exe`, Dateiversion; bei Steam oder einer tragbaren Fassung liegt es woanders, frag dann ihn). **Gebraucht wird 31.1 oder neuer.** Ist sie älter: ihm vorschlagen, OBS zu aktualisieren (in OBS: Hilfe, Nach Updates suchen). Vorher sagen, dass sehr alte Plugins danach selbst ein Update brauchen können.
+3. Den Ordner `%APPDATA%\obs-studio\basic` komplett kopieren, zum Beispiel nach `%USERPROFILE%\OBS-Sicherung-vor-Bar-Wechsler`. Gibt es den Ordner schon, nimm einen neuen Namen und überschreib nichts. Darin steckt sein Stream-Schlüssel: nie weitergeben, nie hochladen.
+
+## 2. Installieren
+1. Ihn um sein Ja bitten: „Ich lade jetzt den Bar-Wechsler von GitHub und installiere ihn.“ Dann die neueste Fassung laden: https://github.com/TwixPi/bar-wechsler/releases/latest, Datei `Bar-Wechsler-….zip` und `SHA256SUMS.txt`. Prüfsumme vergleichen (`Get-FileHash`), stimmt sie nicht, aufhören.
+2. Ihn bitten, OBS zu schließen. Warten, bis `obs64.exe` weg ist.
+3. ZIP in einen neuen, leeren Ordner entpacken und daraus `Einrichten.ps1` ausführen: `powershell -ExecutionPolicy Bypass -File Einrichten.ps1`. Nicht als Administrator, sonst klappen spätere Updates nicht. Läufst du selbst als Administrator, bitte ihn, `Einrichten.cmd` doppelt anzuklicken. Das kopiert das Programm nach `%USERPROFILE%\Bar-Wechsler` und das Plugin nach `C:\ProgramData\obs-studio\plugins\bar-wechsler`.
+   Acht Bars und eine Beispielbar sind schon dabei. Halloween, Weihnachten und Silvester zeigt der Zufall nur in ihrer Zeit, von Hand gehen sie immer.
+4. Ihn bitten, OBS zu öffnen. **Ab jetzt startet das Plugin das Programm jedes Mal selbst**, ohne Fenster.
+
+## 3. Verbinden
+- **MCP (am besten):** Befehl `%USERPROFILE%\Bar-Wechsler\Bar-Wechsler.exe`, Argument `mcp`. In Claude Code (PowerShell): `claude mcp add --scope user bar-wechsler -- "$env:USERPROFILE\Bar-Wechsler\Bar-Wechsler.exe" mcp`. Trag überall den vollen Pfad ein, viele Programme ersetzen `%USERPROFILE%` nicht.
+- **Oder die API**, solange OBS offen ist: `http://127.0.0.1:47820`. `GET /` erklärt jedes Werkzeug. Aufruf: `POST /<werkzeug>` mit JSON.
+
+Neue MCP-Werkzeuge siehst du oft erst in einer neuen Sitzung. Dann nimm jetzt die API, danach geht MCP von selbst. Beides kann genau dasselbe. Unten stehen die Namen der Werkzeuge.
+
+## 4. Einrichten
+1. `stand` aufrufen. Dort stehen alle Szenen mit ihren Quellen, auch die in Hochkant, und bei Browserquellen aus dem Internet unter `seite`, woher sie kommen. Fehlt `seite`, geh nach dem Namen und frag.
+2. Herausfinden und bestätigen lassen:
+   | Was | Woran du es erkennst |
+   |---|---|
+   | **Seine Bar-Szene** | die Szene mit Avatar und Bar-Hintergrund |
+   | **Avatar** | Kamera, Spout, NDI oder Fenster eines Avatar-Programms |
+   | **Bildschirm** | die große Quelle mit dem Spiel. Bei zwei PCs eine Capture Card oder NDI |
+   | **Alerts** | Browserquellen von streamelements.com, streamlabs.com und ähnlichen. Es können mehrere sein, aber nur eine je Dienst. Hat er für Hochkant eine eigene, nimm die andere: Mit beiden käme jeder Alert doppelt |
+   | **Hochkant** | steht in `hochkant_szenen`, wenn Aitum Vertical da ist |
+   | **Twitch-Kanal** | für den Chat auf der Tafel. Fragen, ob er das will |
+3. `obs_einrichten` mit allem auf einmal, zum Beispiel:
+   ```json
+   {"szene":"Bar","avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":true,"chat":"seinkanal","kamera":""}
+   ```
+   Gibt es schon eine Szene namens „Bar“, nimm einen anderen Namen, etwa „Bar-Wechsler“. `kamera` nur, wenn er eine virtuelle Kamera mit eigener Ansicht will.
+4. **Seine jetzige Bar übernehmen, das ist Pflicht:** `szene_importieren` mit `name` (frag ihn, wie sie heißen soll), `szene` und, falls vorhanden, `hochkant_szene`. Chat, Timer und Zähler kommen in `weglassen`. Sie wird von selbst das **Backup**: Fällt irgendetwas aus, steht sie da.
+   Nennt die Antwort unter `stillstehend` Teile mit einer `datei`, war dort etwas bewegt. Bau die Bar dann mit diesen Dateien nach (`bar_einbauen` mit demselben Namen), damit sie sich wieder bewegt.
+5. `wechseln` auf die importierte Bar und 15 Sekunden warten. Dabei legt sich das Notbild an, die Szene muss dafür nicht zu sehen sein. Fertig ist es, wenn in `stand` bei `obs` `notbild` auf `true` steht.
+6. Fragen, welche Bars im Zufall nicht drankommen sollen, und mit `schalter` (`ohne`) eintragen. Erst danach testen.
+7. Die Beispielbar mit `bar_weglegen` herausnehmen, sie war nur zum Ausprobieren.
+
+## 5. Prüfen
+1. `pruefen` aufrufen. Alles mit `fehler` beheben, `frage` an ihn stellen, `hinweis` lesen und entscheiden.
+2. `bild` ansehen, mit Hochkant auch `hochkant=true`: Die Bar füllt das ganze Bild, die Rahmen sitzen auf ihren Flächen (Avatar pink, Bildschirm blau, Alerts gelb, Chat grün). Es sind nur Rahmen, Avatar, Spiel und Alerts selbst sind nie darauf. Will er keinen Chat, bleibt die Tafel in manchen Bars leer, das ist in Ordnung.
+3. Ihn die Szene „Bar“ ansehen lassen. Frag: „Sitzt dein Avatar richtig?“ Er darf ihn in OBS einfach verschieben, das merkt sich der Bar-Wechsler für jede Bar einzeln.
+4. **Alerts testen:** Ihn einen Test-Alert auslösen lassen, einmal in der Bar und einmal in seiner Spielszene. Jeder muss genau einmal kommen. Das siehst du nicht selbst, frag ihn. Fehlt der Alert in einer Spielszene (`pruefen` sagt es), zeig ihm den Weg: in der Bar Rechtsklick auf den Alert, **Kopieren**, dann in der Spielszene Rechtsklick, **Einfügen (Verweis)**. Nie eine neue Quelle anlegen.
+   **Alerts ausmessen:** Sag ihm zuerst: „Gleich geht es los. Klick in den nächsten 20 Sekunden auf Test-Alert.“ Dann `alert_ausmessen` für diesen Alert aufrufen. Das dauert 25 Sekunden, so lange kannst du nichts sagen. Danach erscheint er in jeder Bar an ihrem Platz. Mit Hochkant ist das Pflicht, sonst ist er dort nur klein zu sehen. Ohne Hochkant nur, wenn er es will.
+5. Einmal in die Spielszene und nach drei Sekunden zurück: Es muss eine andere Bar dastehen.
+
+## 6. Übergeben
+Sag ihm in wenigen Sätzen, was er jetzt hat:
+- **OBS öffnen genügt**, alles andere startet von selbst.
+- Dock **„Bars“**: Name anklicken wechselt. **Zufall an/aus**, das **Zahnrad** daneben wählt, welche Bars drankommen, zum Beispiel Halloween abhaken. **Aufzug an/aus** für die Tore beim Wechsel.
+- Er spielt, und jedes Mal, wenn er zurückkommt, steht eine andere Bar da.
+- Taucht im Dock **„Update … ist da“** auf: anklicken, beim nächsten Schließen von OBS wird es eingebaut.
+- Will er etwas ändern, sagt er es einfach dir.
+
+## Wenn etwas nicht geht
+| Zeichen | Ursache und Lösung |
+|---|---|
+| Dock „Bars“ fehlt | In OBS unter „Docks“ anhaken. Steht es dort nicht: OBS älter als 31.1 oder die DLL liegt falsch |
+| Avatar zu klein oder falsch | Er war beim Ausmessen nicht zu sehen. Avatar-Programm starten, `obs_einrichten` noch einmal mit `avatar` |
+| Alert kommt doppelt | Er liegt zweimal als eigene Quelle in OBS. In der Bar dieselbe Quelle nehmen wie in der Spielszene, für Hochkant keine zweite |
+| Alert kommt erst nach dem Zurückschalten | Er fehlt in der Szene, die gerade lief. Dort mit **Einfügen (Verweis)** dazulegen, wie in Abschnitt 5 |
+| Nach der Bar läuft hochkant die falsche Szene | Seine Spielszene ist in Aitum mit keiner Hochkant-Szene verknüpft. Frag ihn, welche dazugehört, und lass sie ihn in Aitum verknüpfen |
+| Bar bleibt schwarz | `bild` und das Protokoll von OBS (`%APPDATA%\obs-studio\logs`, Zeilen mit „Bar“) ansehen |
+| Er will alles wieder los sein | `obs_ausbauen`, dann OBS schließen und die beiden Ordner aus Abschnitt 2 löschen |
+
+## Später
+- **Neue Bar bauen:** Die Regeln stehen in `GET /` und kommen bei MCP von selbst mit. Immer erst `bild` ansehen, dann zeigen, und nur mit seinem Ja, wenn er live ist.
+- Mehr über Ordner und Dateien: [LIESMICH.md](LIESMICH.md).

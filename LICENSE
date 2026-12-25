@@ -27,6 +27,15 @@ Wer dagegen verstößt, verliert die Erlaubnis. Sie lebt wieder auf, sobald der
 Verstoß innerhalb von 30 Tagen nach einem Hinweis behoben ist. Ausnahmen kann
 TwixPi schriftlich erlauben.
 
+Ausnahme für mrkartoffelkopp (https://www.twitch.tv/mrkartoffelkopp): Er darf die
+Software in allen seinen Streams, Videos und Kanälen benutzen, ohne den Urheber
+nach Punkt 1 zu nennen. Diese Erlaubnis ist kostenlos und gilt dauerhaft. Gibt er
+die Software an andere weiter, gelten für diese alle Punkte.
+
+Die Bars in bars/ sind für mrkartoffelkopp gemacht und tragen seinen Namen. Nur er
+darf sie in Streams und Videos zeigen, andere dürfen sie ansehen und daran lernen,
+wie eine Bar gebaut ist. Frei für alle ist die Beispielbar in bars/beispielbar.
+
 Bilder, Schriften und Bars, die nicht in diesem Repo liegen, gehören nicht dazu.
 
 Diese Lizenz gilt nicht für das OBS-Plugin in plugin/ (im Paket: bar-wechsler.dll).
@@ -40,4 +49,7 @@ English summary (the German text above is binding): You may use, copy, modify,
 self-host and share this software free of charge, provided that you (1) publicly
 credit "Code and scene switcher by TwixPi, https://github.com/TwixPi/bar-wechsler"
 wherever you use it publicly, (2) keep all notices visible, and (3) include this
-license when sharing and mark changes. No warranty, no liability.
+license when sharing and mark changes. Exception: mrkartoffelkopp may use it in
+all of his streams, videos and channels without the public credit. The bars in bars/ (except
+bars/beispielbar) are made for mrkartoffelkopp and only he may show them. No warranty,
+no liability.

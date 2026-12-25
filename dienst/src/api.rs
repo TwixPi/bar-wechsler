@@ -11,13 +11,24 @@ pub fn port() -> u16 {
     std::env::var("BARWECHSLER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47820)
 }
 pub fn starte() -> Result<(), String> {
-    let l = TcpListener::bind(("127.0.0.1", port())).map_err(|e| format!("Port {}: {e}", port()))?;
+    let l = match TcpListener::bind(("127.0.0.1", port())) {
+        Ok(l) => l,
+        Err(_) if schon_da() => return Ok(()), // OBS hat den Dienst schon gestartet
+        Err(e) => return Err(format!("Port {}: {e}", port())),
+    };
     std::thread::spawn(move || {
         for s in l.incoming().flatten() {
             std::thread::spawn(move || drop(bediene(s)));
         }
     });
     Ok(())
+}
+fn schon_da() -> bool {
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port())) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let mut t = String::new();
+    let _ = write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", port()).and_then(|_| s.read_to_string(&mut t));
+    t.contains("Bar-Wechsler")
 }
 fn sende(s: &mut TcpStream, code: &str, typ: &str, b: &[u8]) -> std::io::Result<()> {
     write!(s, "HTTP/1.1 {code}\r\nContent-Type: {typ}\r\nContent-Length: {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n", b.len())?;
@@ -63,10 +74,10 @@ fn bediene(mut s: TcpStream) -> std::io::Result<()> {
     let mut z = k.lines().next().unwrap_or("").split(' ');
     let (art, weg) = (z.next().unwrap_or(""), z.next().unwrap_or("").trim_matches('/').to_string());
     if weg.is_empty() {
-        let t = format!("{}\nAPI: POST http://127.0.0.1:{}/<werkzeug> mit JSON, Antwort JSON (bild: PNG). GET geht für stand und bild.\nMCP: Bar-Wechsler.exe mcp\n\n{}", ki::ANLEITUNG, port(), serde_json::to_string_pretty(&ki::werkzeuge()).unwrap());
+        let t = format!("{}\nAPI: POST http://127.0.0.1:{}/<werkzeug> mit JSON, Antwort JSON (bild: PNG). GET geht für stand, pruefen und bild.\nMCP: Bar-Wechsler.exe mcp\n\n{}", ki::ANLEITUNG, port(), serde_json::to_string_pretty(&ki::werkzeuge()).unwrap());
         return sende(&mut s, "200 OK", "text/plain; charset=utf-8", t.as_bytes());
     }
-    if art != "POST" && !(art == "GET" && ["stand", "bild"].contains(&weg.as_str())) {
+    if art != "POST" && !(art == "GET" && ["stand", "bild", "pruefen"].contains(&weg.as_str())) {
         return sende(&mut s, "405 Method Not Allowed", json_typ, &fehler("Bitte POST."));
     }
     let v = match serde_json::from_slice::<Value>(if rumpf.is_empty() { b"{}" } else { &rumpf }) {

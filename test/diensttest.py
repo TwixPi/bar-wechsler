@@ -14,7 +14,7 @@ while time.time()-t0<8:
     try:s=api("stand",art="GET");break
     except OSError:time.sleep(.05)
 ok(s[0]==200 and len(s[1]["bars"])==5,f"Start in {time.time()-t0:.2f} s, Bars: {[b['name'] for b in s[1]['bars']]}")
-ok(s[1]["obs"]=={"offen":False} and (D/"bar.html").exists() and (D/"bar-vorn.html").exists(),"OBS zu wird erkannt, Seiten für OBS liegen da")
+ok(s[1]["obs"]=={"offen":False} and all((D/n).exists() for n in("bar.html","bar-vorn.html","hoch.html","hoch-vorn.html","tor.html","tor-hoch.html","chat.html","kamera.html","schalter.json")),"OBS zu wird erkannt, Seiten für OBS liegen da")
 r=api("wechseln",{"bar":"Comic-Bar"});ok(r[0]==200 and an()["bar"]=="comic","wechseln nach Name")
 r=api("wechseln",{"bar":"huette"});ok(an()["bar"]=="berg","wechseln nach Teil des Namens")
 r=api("wechseln",{"bar":"gibtsnicht"});ok(r[0]==400 and "comic" in r[1]["fehler"],f"unbekannt: {r[1]}")
@@ -27,7 +27,13 @@ z=io.BytesIO()
 with zipfile.ZipFile(z,"w") as f:f.writestr("meine/index.html","<body style=\"background:url(b.png)\"></body>");f.writestr("meine/b.png",base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));f.writestr("../boese.txt","x")
 (D/"z.zip").write_bytes(z.getvalue());r=api("bar_einbauen",{"name":"zip","pfad":str(D/"z.zip")});h=(D/"bars/zip/bar.html").read_text(encoding="utf-8");ok(r[0]==200 and "data:image/png;base64" in h and not (D/"bars/boese.txt").exists(),"ZIP wird zu einer Datei, Ausbruch aus dem Ordner geht nicht")
 r=api("bar_weglegen",{"bar":"kaese-bar"});ok(r[0]==400,"die laufende Bar lässt sich nicht weglegen");api("wechseln",{"bar":"comic"});r=api("bar_weglegen",{"bar":"kaese-bar"});ok(r[0]==200 and not (D/"bars/kaese-bar").exists() and any((D/"weg").iterdir()),"weglegen löscht nichts")
-r=api("obs_einrichten",{"spielszene":"Zocken","automatik":["Eisbar","berg"]});ok(r[1]["gemerkt"]["automatik"]==[{"bar":"eis"},{"bar":"berg"}],"Automatik nimmt Namen und Kennungen");r=api("obs_einrichten",{"automatik":["gibtsnicht"]});ok(r[0]==400,"Automatik mit unbekannter Bar wird abgelehnt")
+r=api("schalter",{"aufzug":False,"ohne":["Eisbar","berg"]});ok(r[1]=={"aufzug":False,"zufall":True,"ohne":["eis","berg"],"updates":True},f"Schalter: {r[1]}");r=api("schalter",{"ohne":["gibtsnicht"]});ok(r[0]==400,"unbekannte Bar im Zufall wird abgelehnt")
+for w,d in("obs_einrichten",{"avatar":"x"}),("obs_ausbauen",{}),("zufall",{}),("kamera_ansicht",{"ansicht":"beides"}),("alert_ausmessen",{"name":"x"}):r=api(w,d);ok(r[0]==400,f"{w} ohne OBS: {r[1]['fehler'][:70]}")
+r=api("pruefen",art="GET");ok(r[1]["fertig"] is False and "OBS ist zu" in r[1]["punkte"][0]["text"],"pruefen sagt, dass OBS zu ist")
+(D/"obs.json").write_text(json.dumps({"zeit":int(time.time()*1000),"live":True}));r=api("obs_einrichten",{"avatar":"x"});ok(r[0]==400 and "streamt" in r[1]["fehler"],"während eines Streams wird nichts eingebaut");(D/"obs.json").unlink()
+h=D/"mithoch";h.mkdir();(h/"index.html").write_text("<p>quer");(h/"hoch.html").write_text("<p>hoch");(h/"hoch-vorn.html").write_text("<p>vorn");r=api("bar_einbauen",{"name":"Mit Hoch","pfad":str(h),"avatar":{"x":1,"y":2,"b":100},"bildschirm":{"x":1,"y":2,"b":300,"h":200}});ok(r[0]==400 and "1080 x 1920" in r[1]["fehler"],"Hochkant ohne Plätze: klare Antwort")
+r=api("bar_einbauen",{"name":"Mit Hoch","pfad":str(h),"avatar":{"x":1,"y":2,"b":100},"bildschirm":{"x":1,"y":2,"b":300,"h":200},"alerts":{"x":5,"y":5,"b":600,"h":300},"hoch":{"avatar":{"x":9,"y":9,"b":90},"bildschirm":{"x":40,"y":700,"b":1000,"h":562}}});q=json.loads((D/"bars/mit-hoch/platz.json").read_text(encoding="utf-8"));ok(q["hoch"]["avatar"]["h"]==144 and q["alerts"]["b"]==600 and (D/"bars/mit-hoch/hoch-vorn.html").exists(),"Bar mit Hochkant-Fassung und Platz für Alerts")
+api("bar_einbauen",{"name":"Mit Hoch","html":"<p>neu quer"});q=json.loads((D/"bars/mit-hoch/platz.json").read_text(encoding="utf-8"));ok(q["hoch"]["bildschirm"]["b"]==1000 and q["avatar"]["b"]==100,"nur quer ersetzt: Hochkant und Plätze bleiben");api("platz_setzen",{"bar":"mit-hoch","saison":{"von":"10-15","bis":"11-02"}});q=json.loads((D/"bars/mit-hoch/platz.json").read_text(encoding="utf-8"))["saison"];r=api("platz_setzen",{"bar":"mit-hoch","saison":{"von":"Oktober","bis":"11-02"}});api("platz_setzen",{"bar":"mit-hoch","saison":False});ok(q["von"]=="10-15" and r[0]==400 and "saison" not in json.loads((D/"bars/mit-hoch/platz.json").read_text(encoding="utf-8")),"Saison setzen, Unsinn ablehnen, wieder wegnehmen");api("bar_weglegen",{"bar":"mit-hoch"})
 r=api("bild",art="GET");ok(r[0]==400 and "OBS ist zu" in r[1]["fehler"],"Bild ohne OBS: klare Antwort")
 r=api("",art="GET");ok(r[0]==200 and "EINE BAR BAUEN" in r[1].decode(),"GET / erklärt alles")
 # Fenster: nur dieses eine, auf dem unsichtbaren Desktop
@@ -43,7 +49,7 @@ m=subprocess.Popen([str(EXE),"mcp"],stdin=subprocess.PIPE,stdout=subprocess.PIPE
 def ruf(methode,**k):
     m.stdin.write(json.dumps({"jsonrpc":"2.0","id":1,"method":methode,"params":k})+"\n");m.stdin.flush();return json.loads(m.stdout.readline())["result"]
 r=ruf("initialize",protocolVersion="2025-06-18");ok("1920 x 1080" in r["instructions"] and r["serverInfo"]["name"]=="bar-wechsler","KI bekommt die Anleitung beim Verbinden")
-m.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');r=ruf("tools/list");ok(len(r["tools"])==9,f"Werkzeuge: {[t['name'] for t in r['tools']]}")
+m.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');r=ruf("tools/list");ok(len(r["tools"])==16,f"Werkzeuge: {[t['name'] for t in r['tools']]}")
 r=ruf("tools/call",name="wechseln",arguments={"bar":"dorf"});ok(an()["bar"]=="dorf","KI wechselt, auch wenn das Fenster zu ist")
 r=ruf("tools/call",name="bar_lesen",arguments={"bar":"comic"});ok(1000<len(r["content"][0]["text"])<60000,f"Bar lesen ohne Bilder: {len(r['content'][0]['text'])} Zeichen")
 r=ruf("tools/call",name="wechseln",arguments={});ok(r.get("isError") and "bar" in r["content"][0]["text"],"fehlende Angabe wird erklärt")

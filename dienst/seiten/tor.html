@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8">
+<!-- Aufzugtor über allem. Liest nur an.json (wann gewechselt wird) und schalter.json (an oder aus). Steht auf „aus“ oder ist die Quelle ausgeblendet, wechseln die Bars ohne Tor -->
+<style>@font-face{font-family:Schmal;src:url({{SCHRIFT}})}html,body{margin:0;overflow:hidden;background:transparent}canvas{position:absolute;left:0;top:0}</style><canvas></canvas>
+<script>{{TOR}}</script>
+<script>
+// Ist eine Datei gerade gesperrt, etwa vom Virenscanner, hängt fetch in OBS sekundenlang. Darum läuft bald ein zweiter und dritter Versuch daneben, der erste Erfolg zählt
+const HOCH={{HOCH}},WO=location.href.split(/[?#]/)[0].replace(/[^/]*$/,''),warte=(ms)=>new Promise((r)=>setTimeout(r,ms)),einmal=async(p)=>(await fetch(WO+p,{cache:'no-store'})).json(),j=(p)=>{let da=false;const nach=async(ms)=>{await warte(ms);return da?null:einmal(p)};return Promise.any([einmal(p),nach(250),nach(600)]).finally(()=>{da=true})},bild=(s)=>new Promise((g,f)=>{const b=new Image();b.onload=()=>b.decode().then(()=>g(b),()=>g(b));b.onerror=f;b.src=s});
+(async()=>{
+  const[l,r,schacht]=await Promise.all([bild('{{L}}'),bild('{{R}}'),bild('{{SCHACHT}}'),document.fonts.load('700 60px Schmal').catch(()=>{})]),tor=tore(document.querySelector('canvas'),{l,r,schacht},HOCH);
+  let nr=null,an=false,letzter=0;
+  const lies=()=>j('an.json'),neu=(a)=>{if(!a||a.nr===nr)return false;const erst=nr===null;nr=a.nr;return !erst},
+    nenne=async(b)=>{try{tor.nenne((await j(`bars/${b}/platz.json`)).name||b)}catch{tor.nenne(b)}},
+    schalter=async()=>{letzter=Date.now();try{an=(await j('schalter.json')).tor!==false}catch{}};
+  await schalter();
+  for(;;){
+    try{
+      const a=await lies();
+      if(neu(a)&&an&&Date.now()<a.um+300&&document.visibilityState==='visible'){ // erst danach gelesen: Der Umbau ist schon vorbei
+        // Sofort zu: Bar, Avatar und Bildschirm wechseln von um bis um + 0,3 s. Der Name kommt unterwegs nach, das Schild fällt erst nach dem Schlag
+        nenne(a.bar);const z=tor.zu('',Date.now()+10),spaetestens=Date.now()+9000;let auf=Math.max(Date.now()+1050,Math.min(a.um,Date.now()+3000)+850);
+        // Ab hier muss es wieder aufgehen, egal was mit den Dateien ist: Es liegt über dem ganzen Bild
+        try{await z;while(Date.now()<Math.min(auf,spaetestens)){await warte(50);const b=await Promise.race([lies().catch(()=>null),warte(500)]);if(neu(b)){nenne(b.bar);auf=Math.max(auf,Math.min(b.um,Date.now()+3000)+850)}}}finally{await tor.auf(Date.now()+10)}}
+      if(Date.now()-letzter>400)schalter();
+    }catch{} // halb geschrieben: gleich noch einmal
+    await warte(document.visibilityState==='visible'?40:400)}
+})();
+</script>
