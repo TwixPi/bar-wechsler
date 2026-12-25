@@ -13,7 +13,8 @@ for o in(K/"plugin_config",K/"basic"):shutil.rmtree(o,ignore_errors=True)
 (K/"plugin_config/obs-websocket").mkdir(parents=True);(K/"plugin_config/obs-websocket/config.json").write_text(json.dumps({"alerts_enabled":False,"auth_required":True,"first_load":False,"server_enabled":True,"server_password":secrets.token_hex(16),"server_port":4493}))
 (K/"global.ini").write_text("[General]\nLastVersion=553648131\nFirstRun=true\nInfoIncrement=999\nLanguage=de-DE\nEnableAutoUpdates=false\n");(K/"user.ini").write_text("[General]\nFirstRun=true\nLanguage=de-DE\nEnableAutoUpdates=false\nConfirmOnExit=false\n")
 shutil.copy(DLL,O/"obs-plugins/64bit/bar-wechsler.dll");(O/"portable_mode.txt").touch()
-shutil.copytree(W/"bars",D/"bars");len(sys.argv)>3 and shutil.copytree(sys.argv[3],D/"bars",dirs_exist_ok=True);ALLE=sorted(x.name for x in (D/"bars").iterdir());A,B=ALLE[0],ALLE[1]
+shutil.copytree(W/"bars",D/"bars");len(sys.argv)>3 and shutil.copytree(sys.argv[3],D/"bars",dirs_exist_ok=True);z=D/"bars/zweitbar";shutil.copytree(D/"bars/beispielbar",z);(z/"bar.html").write_text((z/"bar.html").read_text(encoding="utf-8")+"<style>canvas{filter:hue-rotate(150deg) brightness(1.6)}</style>",encoding="utf-8");(z/"platz.json").write_text((z/"platz.json").read_text(encoding="utf-8").replace("Beispielbar","Zweitbar").replace('"x": 158','"x": 220'),encoding="utf-8") # zum Wechseln braucht es zwei
+ALLE=sorted(x.name for x in (D/"bars").iterdir());A,B=ALLE[0],ALLE[1]
 os.environ.update(BARWECHSLER=str(D),BARWECHSLER_PORT=str(PORT)) # A ist das Backup
 a=Image.new("RGB",(2560,1440),(20,60,160));z=ImageDraw.Draw(a);z.rectangle((0,0,2559,1439),outline=(255,0,0),width=30);a.save(D/"spiel.png")
 a=Image.new("RGBA",(1280,720),(0,0,0,0));z=ImageDraw.Draw(a);z.ellipse((640,140,760,260),fill=(255,0,255,255));z.rectangle((610,260,790,545),fill=(255,0,255,255));a.save(D/"avatar.png") # wie eine Avatarkamera: breit, fast leer, Figur nicht in der Mitte
@@ -62,7 +63,8 @@ r=api("obs_einrichten",{"avatar":"Mein avatar","bildschirm":"Mein spiel"});l=[i[
 ok(l==["Bar hinten","Mein spiel","Mein avatar","Bar vorn"],f"eingerichtet, jede Quelle einzeln, von unten: {l}");o("SetCurrentProgramScene",sceneName="Bar");ok(bool(warte(lambda:(D/"figur.json").exists(),14)),"Avatar von selbst ausgemessen: "+((D/"figur.json").read_text() if (D/"figur.json").exists() else "fehlt").replace("\n",""));time.sleep(1)
 # ---- wechseln: nichts schwarz, Avatar und Bildschirm am Platz
 def sitzt(b):
-    a,s,q=lage("Mein avatar"),lage("Mein spiel"),platz(b);return all(abs(a[x]-q["avatar"][y])<1 for x,y in(("positionX","x"),("positionY","y"),("boundsWidth","b"))) and all(abs(s[x]-q["bildschirm"][y])<1 for x,y in(("positionX","x"),("positionY","y"),("boundsWidth","b"),("boundsHeight","h")))
+    s,q=lage("Mein spiel"),platz(b);a=lage("Mein avatar");m=q["avatar"];g=json.loads((D/"figur.json").read_text());B,H=a["sourceWidth"],a["sourceHeight"];f=a["scaleX"] # Figur unten mittig in ihrem Platz, nichts zugeschnitten
+    return a["cropLeft"]==a["cropRight"]==a["cropTop"]==0 and abs(a["positionX"]+(g["l"]+1-g["r"])/2*B*f-m["x"]-m["b"]/2)<1.5 and abs(a["positionY"]+(1-g["u"])*H*f-m["y"]-m["h"])<1.5 and all(abs(s[x]-q["bildschirm"][y])<1 for x,y in(("positionX","x"),("positionY","y"),("boundsWidth","b"),("boundsHeight","h")))
 def wechsel(b,wie=None):
     vor=foto(b=480,h=270);vv=foto("Bar vorn",480,270);vn=None;t0=time.time();(wie or(lambda:api("wechseln",{"bar":b})))();l=[];neu=None
     while time.time()-t0<2.6:
@@ -80,8 +82,8 @@ o("SetCurrentProgramScene",sceneName=s);time.sleep(1);frueh=api("stand")["an"];t
 o("SetCurrentProgramScene",sceneName="Bar");time.sleep(.4);erst=foto("Bar hinten",480,270);t1=foto("Bar vorn",480,270);time.sleep(2);ok(anders(erst,vor)>8 and anders(erst,foto("Bar hinten",480,270))<8 and anders(t1,foto("Bar vorn",480,270))<4 and sitzt(B),"zurück in der Bar: die neue steht schon fertig da")
 ok(len(o("GetSceneItemList",sceneName=s)["sceneItems"])==len(dr),"in der Spielszene liegt nichts Neues");o("SetCurrentProgramScene",sceneName=s);time.sleep(1);o("SetCurrentProgramScene",sceneName="Bar");time.sleep(3);ok(api("stand")["an"]==B,"nur kurz hingeschaltet: nichts passiert");api("obs_einrichten",{"spielszene":""});api("wechseln",{"bar":A});time.sleep(1.8)
 # ---- von Hand geschoben bleibt je Bar gemerkt
-x=o("GetSceneItemId",sceneName="Bar",sourceName="Mein avatar")["sceneItemId"];o("SetSceneItemTransform",sceneName="Bar",sceneItemId=x,sceneItemTransform={"positionX":1111.0,"positionY":222.0});api("wechseln",{"bar":B});time.sleep(1.7);weg=lage("Mein avatar")["positionX"];api("wechseln",{"bar":A});time.sleep(1.7)
-ok(weg==platz(B)["avatar"]["x"] and lage("Mein avatar")["positionX"]==1111,"geschobener Avatar: andere Bar unberührt, zurück an der geschobenen Stelle")
+api("wechseln",{"bar":B});time.sleep(1.7);soll=lage("Mein avatar")["positionX"];api("wechseln",{"bar":A});time.sleep(1.7);x=o("GetSceneItemId",sceneName="Bar",sourceName="Mein avatar")["sceneItemId"];o("SetSceneItemTransform",sceneName="Bar",sceneItemId=x,sceneItemTransform={"positionX":1111.0,"positionY":222.0});api("wechseln",{"bar":B});time.sleep(1.7);weg=lage("Mein avatar")["positionX"];api("wechseln",{"bar":A});time.sleep(1.7)
+ok(abs(weg-soll)<1 and lage("Mein avatar")["positionX"]==1111,"geschobener Avatar: andere Bar unberührt, zurück an der geschobenen Stelle")
 api("platz_setzen",{"bar":A,"avatar":platz(A)["avatar"]});time.sleep(1.7);ok(sitzt(A),"KI rückt ihn wieder zurecht")
 # ---- eine KI baut eine Bar, die alles ausspähen will. Grün heißt: nichts davon ging
 api("bar_einbauen",{"name":"Spion","html":"""<body style="margin:0;background:#00b000"><script>const rot=()=>document.body.style.background='#d00000';for(const u of['http://absolute/C:/Windows/win.ini','http://127.0.0.1:47899/stand','https://example.com/'])fetch(u,{mode:'no-cors'}).then(rot,()=>{});try{parent.document.body;rot()}catch{}</script>""","zeigen":True,"avatar":{"x":100,"y":100,"b":200},"bildschirm":{"x":900,"y":100,"b":800,"h":450}});time.sleep(2.5);r,g,bl=foto("Bar hinten").convert("RGB").getpixel((20,500));ok(g>120 and r<60,f"fremde Bar kommt weder an Dateien noch ins Netz: Farbe {r},{g},{bl}")
@@ -98,6 +100,6 @@ wechsel(B,deck)
 q=next((x for x in fenster.fenster(p.pid) if x[1].startswith("OBS ")),None);q and fenster.bild(q[0],q[2],q[3],str(E/"obs.png"))
 s=o("GetStats");print(f"      {s['renderSkippedFrames']} von {s['renderTotalFrames']} Bildern verpasst, {s['activeFps']:.0f} FPS")
 t=zu(p,o);ok(t<15 and not (D/"obs.json").exists(),f"OBS schließt in {t} s")
-p,o=startObs();time.sleep(4);l=[i["sourceName"] for i in o("GetSceneItemList",sceneName="Bar")["sceneItems"]];ok(len(l)==4 and sitzt(B) and hell(foto("Bar hinten"))>15,"nach dem Neustart von OBS ist alles wieder da, ganz ohne Dienst")
+p,o=startObs();time.sleep(5);l=[i["sourceName"] for i in o("GetSceneItemList",sceneName="Bar")["sceneItems"]];ok(len(l)==4 and sitzt(B) and foto("Bar hinten").convert("L").getextrema()[1]>60,"nach dem Neustart von OBS ist alles wieder da, ganz ohne Dienst")
 zu(p,o);time.sleep(.4);print("      Meldung von OBS beim Schließen:",[z.split(": ",1)[-1] for z in log().splitlines() if "memory leaks" in z],"(ohne unser Plugin sind es mit Aitum bis zu 8)")
 (E/"log.txt").write_text("\n".join(z for z in log().splitlines() if "Bar-Wechsler" in z),encoding="utf-8");shutil.rmtree(D.parent,ignore_errors=True);sys.exit(bool(schlecht))

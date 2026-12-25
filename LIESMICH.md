@@ -51,7 +51,7 @@ Fremde Bars laufen eingesperrt: kein Netz, keine Dateien von deinem PC.
 ## Nachsehen
 Der ganze Code liegt hier. Das Programm und das OBS-Plugin im Download baut GitHub selbst daraus, niemand lädt sie von Hand hoch. Prüfen:
 ```
-gh attestation verify Bar-Wechsler-1.0.0.zip --repo TwixPi/bar-wechsler
+gh attestation verify Bar-Wechsler-1.0.1.zip --repo TwixPi/bar-wechsler
 ```
 
 ## Loswerden

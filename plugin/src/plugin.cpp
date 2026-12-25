@@ -67,6 +67,7 @@ struct Lage {
 static const char *TEILE[2] = {"avatar", "bildschirm"};
 static Lage gesetzt[2]; // nur im Bedienfaden
 static std::string gestellt;
+static bool kameraFehlt = false;
 
 static Lage lage(obs_sceneitem_t *t)
 {
@@ -199,6 +200,7 @@ static void sucheFigur() // alle 3 s, bis sie dreimal hintereinander zu sehen wa
 }
 static void stelle(const std::string &bar)
 {
+	kameraFehlt = false;
 	OBSDataAutoRelease e = lies("einrichtung.json"), p = lies("bars/" + bar + "/platz.json"), g = lies("bars/" + bar + "/gemerkt.json");
 	if (!e)
 		return;
@@ -239,10 +241,18 @@ static void stelle(const std::string &bar)
 					figurLesen();
 				obs_source_t *q = obs_sceneitem_get_source(t);
 				const float b = (float)obs_source_get_width(q), h = (float)obs_source_get_height(q);
-				if (figurDa == 1 && b > 0 && h > 0)
-					l.c = {(int)(figur[0] * b), (int)(figur[1] * h), (int)(figur[2] * b), (int)(figur[3] * h)};
-				else
-					l.c = {};
+				if (figurDa == 1 && !(b > 0 && h > 0)) { // beim Start von OBS ist die Kamera noch nicht da: stehen lassen, gleich noch einmal
+					kameraFehlt = true;
+					gesetzt[n] = {};
+					continue;
+				}
+				l.c = {};
+				if (figurDa == 1) { // die Figur füllt den Platz, das Bild drumherum bleibt ganz: Zugeschnitten fehlt ihr etwas, sobald sie sich bewegt
+					const float fb = (1 - figur[0] - figur[2]) * b, fh = (1 - figur[1] - figur[3]) * h, s = std::min(l.i.bounds.x / fb, l.i.bounds.y / fh);
+					vec2_set(&l.i.pos, l.i.pos.x + l.i.bounds.x / 2 - (figur[0] * b + fb / 2) * s, l.i.pos.y + l.i.bounds.y - (figur[1] * h + fh) * s);
+					vec2_set(&l.i.scale, s, s);
+					l.i.bounds_type = OBS_BOUNDS_NONE;
+				}
 			}
 		} else {
 			gesetzt[n] = l;
@@ -538,6 +548,8 @@ static void schaue()
 			imBedienfaden([] {
 				if (!gestellt.empty())
 					merke();
+				if (kameraFehlt)
+					stelle(gestellt);
 				sucheFigur();
 				melde();
 			});
