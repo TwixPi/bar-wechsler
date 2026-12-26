@@ -13,8 +13,7 @@ struct Seite {
 	int b, h;
 };
 static const Seite SEITEN[] = {{"bar.html", "Bar hinten", 1920, 1080},          {"bar-vorn.html", "Bar vorn", 1920, 1080},        {"hoch.html", "Hochkant hinten", 1080, 1920}, {"hoch-vorn.html", "Hochkant vorn", 1080, 1920},
-			       {"chat.html", "Bar Chat", 1920, 1080},           {"tor.html", "Aufzugtor", 1920, 1080},            {"tor-hoch.html", "Aufzugtor hochkant", 1080, 1920},
-			       {"kamera.html", "Kamera Hintergrund", 1920, 1080}};
+			       {"chat.html", "Bar Chat", 1920, 1080},           {"tor.html", "Aufzugtor", 1920, 1080},            {"tor-hoch.html", "Aufzugtor hochkant", 1080, 1920}};
 static OBSSourceAutoRelease sucheSeite(const char *seite)
 {
 	struct Suche {
@@ -72,14 +71,44 @@ OBSSourceAutoRelease seitenQuelle(const char *seite)
 	return q;
 }
 
+static OBSSourceAutoRelease notbildDa(int a) // an der Datei erkannt: Eine Quelle des Nutzers, die auch Notbild heißt, ist nicht unsere
+{
+	struct Suche {
+		std::string datei;
+		obs_source_t *q = nullptr;
+	} su{pfad(a ? "notbild-hoch.bmp" : "notbild.bmp")};
+	obs_enum_sources(
+		[](void *p, obs_source_t *q) {
+			Suche &s = *(Suche *)p;
+			if (strcmp(obs_source_get_unversioned_id(q), "image_source"))
+				return true;
+			OBSDataAutoRelease d = obs_source_get_settings(q);
+			std::string l = obs_data_get_string(d, "file");
+			std::replace(l.begin(), l.end(), '\\', '/');
+			if (!astrcmpi(l.c_str(), s.datei.c_str()))
+				s.q = obs_source_get_ref(q);
+			return !s.q;
+		},
+		&su);
+	return su.q;
+}
+static std::string freierName(const std::string &name)
+{
+	std::string frei = name;
+	for (int i = 2;; i++) {
+		OBSSourceAutoRelease da = obs_get_source_by_name(frei.c_str());
+		if (!da)
+			return frei;
+		frei = name + " " + std::to_string(i);
+	}
+}
 static OBSSourceAutoRelease notbildQuelle(int a)
 {
-	const char *name = a ? "Notbild hochkant" : "Notbild";
-	if (OBSSourceAutoRelease da = obs_get_source_by_name(name))
+	if (OBSSourceAutoRelease da = notbildDa(a))
 		return da;
 	OBSDataAutoRelease d = obs_data_create();
 	obs_data_set_string(d, "file", pfad(a ? "notbild-hoch.bmp" : "notbild.bmp").c_str());
-	return obs_source_create("image_source", name, d, nullptr);
+	return obs_source_create("image_source", freierName(a ? "Notbild hochkant" : "Notbild").c_str(), d, nullptr);
 }
 
 // ---------- Was in unsere Szenen gehört, von unten nach oben. Was der Nutzer selbst dazulegt, bleibt darüber
@@ -168,6 +197,8 @@ static bool legeEins(int a, obs_data_t *e) // true: es kam eine Quelle dazu
 		return false;
 	obs_video_info v{};
 	obs_get_video_info(&v);
+	float hb, hh;
+	hochMass(hb, hh);
 	for (const Stueck &x : stuecke(a, e)) {
 		const bool not_ = x.art == "notbild", unser = not_ || !x.seite.empty();
 		OBSSourceAutoRelease q = not_ ? notbildQuelle(a) : unser ? seitenQuelle(x.seite.c_str()) : OBSSourceAutoRelease(obs_get_source_by_name(x.name.c_str()));
@@ -193,7 +224,7 @@ static bool legeEins(int a, obs_data_t *e) // true: es kam eine Quelle dazu
 			obs_transform_info i{};
 			obs_sceneitem_get_info2(t, &i);
 			vec2_set(&i.pos, 0, 0);
-			vec2_set(&i.bounds, a ? 1080.f : (float)v.base_width, a ? 1920.f : (float)v.base_height);
+			vec2_set(&i.bounds, a ? hb : (float)v.base_width, a ? hh : (float)v.base_height);
 			i.alignment = OBS_ALIGN_LEFT | OBS_ALIGN_TOP;
 			i.bounds_type = OBS_BOUNDS_STRETCH;
 			obs_sceneitem_set_info2(t, &i);
@@ -204,7 +235,7 @@ static bool legeEins(int a, obs_data_t *e) // true: es kam eine Quelle dazu
 			obs_transform_info i{};
 			obs_sceneitem_get_info2(t, &i);
 			vec2_set(&i.pos, 0, 0);
-			vec2_set(&i.bounds, 1080, 1920);
+			vec2_set(&i.bounds, hb, hh);
 			i.alignment = OBS_ALIGN_LEFT | OBS_ALIGN_TOP;
 			i.bounds_alignment = OBS_ALIGN_CENTER;
 			i.bounds_type = OBS_BOUNDS_MAX_ONLY;
@@ -219,7 +250,7 @@ static void sortiere(int a, obs_data_t *e)
 	OBSScene s = buehne(a, e);
 	int platz = 0;
 	for (const Stueck &x : stuecke(a, e)) {
-		OBSSourceAutoRelease q = x.seite.empty() ? OBSSourceAutoRelease(obs_get_source_by_name(x.name.c_str())) : sucheSeite(x.seite.c_str());
+		OBSSourceAutoRelease q = x.art == "notbild" ? notbildDa(a) : x.seite.empty() ? OBSSourceAutoRelease(obs_get_source_by_name(x.name.c_str())) : sucheSeite(x.seite.c_str());
 		if (OBSSceneItem t = s && q ? obs_scene_find_source(s, obs_source_get_name(q)) : nullptr)
 			obs_sceneitem_set_order_position(t, platz++);
 	}
@@ -259,6 +290,8 @@ static void neueSzene(int a, const std::string &name)
 void richteEin()
 {
 	problem.clear();
+	if (!gibt("figur.json"))
+		figurNeu(); // neuer Avatar: nicht mit den Maßen des alten stellen
 	wiederfinden(); // sonst entstünde nach dem Umbenennen eine zweite
 	OBSDataAutoRelease e = einrichtung();
 	if (!e)
@@ -290,8 +323,15 @@ void richteEin()
 			obs_data_set_string(e, k, ""); // sonst würden seine Quellen darin bei jedem Wechsel verschoben
 			abgelehnt = true;
 			problem += "Die Szene „" + name + "“ gehört dem Nutzer und ist nicht leer. Nimm einen neuen Namen, dann wird eine eigene angelegt. ";
-		} else
+		} else {
 			legen[a] = true;
+			OBSDataArrayAutoRelease alt = obs_data_get_array(e, "nicht_mehr"); // jetzt ist etwas anderes Avatar, Bildschirm oder Alert. Bliebe der alte liegen, käme jeder Alert doppelt
+			for (size_t i = 0; i < obs_data_array_count(alt); i++) {
+				OBSDataAutoRelease o = obs_data_array_item(alt, i);
+				if (OBSSceneItem t = obs_scene_find_source(s, text(o, "name").c_str()))
+					obs_sceneitem_remove(t);
+			}
+		}
 	}
 	if (abgelehnt)
 		schreibe(e, "einrichtung.json");
@@ -310,7 +350,6 @@ bool legeWeiter() // eine Quelle je Aufruf: In der Leinwand von Aitum blitzen so
 		if (e && dazu[a])
 			sortiere(a, e);
 	}
-	baueKamera(e);
 	sag(LOG_INFO, "Eingerichtet. %s", problem.c_str());
 	return false;
 }
@@ -343,6 +382,7 @@ void hochFolgt(bool bar)
 	const std::string unser = text(e, "hochkant"), jetzt = unser.empty() ? "" : hochJetzt();
 	if (jetzt.empty())
 		return;
+	bar |= obs_data_get_bool(e, "hochkant_immer") && !obs_data_get_bool(e, "weg");
 	if (bar && jetzt != unser) {
 		OBSDataAutoRelease d = obs_data_create();
 		obs_data_set_string(d, "szene", jetzt.c_str());
@@ -362,7 +402,7 @@ void umbenannt(const std::string &alt, const std::string &neu)
 	if (!e || alt == neu)
 		return;
 	bool ja = false;
-	for (const char *k : {"szene", "hochkant", "kamera", "avatar", "bildschirm"})
+	for (const char *k : {"szene", "hochkant", "avatar", "bildschirm"})
 		if (text(e, k) == alt)
 			obs_data_set_string(e, k, neu.c_str()), ja = true;
 	OBSDataArrayAutoRelease l = obs_data_get_array(e, "alerts");
@@ -417,8 +457,9 @@ void wiederfinden()
 		const std::string alt = text(e, k);
 		if (alt.empty() || obs_data_get_bool(e, "weg") || buehne(a, e))
 			continue;
-		OBSSourceAutoRelease seite = sucheSeite(a ? "hoch.html" : "bar.html");
-		if (!seite)
+		// Alle drei Seiten müssen darin liegen. Hat er nur „Bar hinten“ in eine eigene Szene gelegt, ist die nicht unsere
+		OBSSourceAutoRelease seite[3] = {sucheSeite(a ? "hoch.html" : "bar.html"), sucheSeite(a ? "hoch-vorn.html" : "bar-vorn.html"), sucheSeite(a ? "tor-hoch.html" : "tor.html")};
+		if (!seite[0] || !seite[1] || !seite[2])
 			continue;
 		std::vector<std::string> namen;
 		if (a)
@@ -433,7 +474,7 @@ void wiederfinden()
 		for (const std::string &n : namen) {
 			OBSDataAutoRelease wo = obs_data_create();
 			obs_data_set_string(wo, k, n.c_str());
-			if (OBSScene s = buehne(a, wo); s && obs_scene_find_source(s, obs_source_get_name(seite))) {
+			if (OBSScene s = buehne(a, wo); s && std::all_of(std::begin(seite), std::end(seite), [&](obs_source_t *q) { return obs_scene_find_source(s, obs_source_get_name(q)); })) {
 				umbenannt(alt, n);
 				break;
 			}
@@ -445,12 +486,7 @@ void wiederfinden()
 void bauAb()
 {
 	OBSDataAutoRelease v = vorher(), e = einrichtung();
-	loeseKamera();
 	hochFolgt(false);
-	if (const std::string kam = text(e, "kamera"); !kam.empty())
-		if (OBSSourceAutoRelease q = obs_get_source_by_name(kam.c_str()); q)
-			if (obs_scene_t *s = obs_scene_from_source(q); s && obs_scene_find_source(s, "Bar-Kamera Farbe"))
-				obs_source_remove(q);
 	for (int a : {QUER, HOCH}) {
 		OBSDataAutoRelease w = obs_data_get_obj(v, WO[a]);
 		if (!w)
@@ -484,8 +520,8 @@ void bauAb()
 	for (const Seite &x : SEITEN)
 		if (OBSSourceAutoRelease q = sucheSeite(x.datei))
 			obs_source_remove(q);
-	for (const char *n : {"Notbild", "Notbild hochkant", "Bar-Kamera Farbe", "Bar-Kamera Rahmen quer", "Bar-Kamera Rahmen hochkant", "Bar-Kamera Grund quer", "Bar-Kamera Grund hochkant"})
-		if (OBSSourceAutoRelease q = obs_get_source_by_name(n))
+	for (int a : {QUER, HOCH})
+		if (OBSSourceAutoRelease q = notbildDa(a))
 			obs_source_remove(q);
 	vergiss();
 	for (const char *n : {"einrichtung.json", "vorher.json", "figur.json", "ausschnitt.json", "hochkant-davor.json"})

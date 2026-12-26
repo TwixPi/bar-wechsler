@@ -100,36 +100,48 @@ static void jedeHochSzene(void (*tu)(void *, obs_source_t *), void *mit)
 			},
 			&x);
 }
-void hochSzeneAnlegen(const std::string &name) // in der ersten Leinwand, die nicht die normale ist und hochkant steht
+typedef bool (*Mass)(const void *, obs_video_info *);
+static void *hochLeinwand(obs_video_info *v) // die erste, die nicht die normale ist und hochkant steht. Gilt, solange OBS sie nicht löscht, also nur sofort benutzen
 {
 	typedef void *(*Haupt)();
 	typedef void (*Frei)(void *);
 	typedef void (*Alle)(bool (*)(void *, void *), void *);
-	typedef obs_scene_t *(*Neu)(void *, const char *);
-	typedef bool (*Mass)(const void *, obs_video_info *);
-	const HMODULE m = GetModuleHandleW(L"obs.dll");
-	const Haupt haupt = (Haupt)(void *)GetProcAddress(m, "obs_get_main_canvas");
-	const Frei frei = (Frei)(void *)GetProcAddress(m, "obs_canvas_release");
-	const Alle alle = (Alle)(void *)GetProcAddress(m, "obs_enum_canvases");
-	const Neu neu = (Neu)(void *)GetProcAddress(m, "obs_canvas_scene_create");
+	static const HMODULE m = GetModuleHandleW(L"obs.dll");
+	static const Haupt haupt = (Haupt)(void *)GetProcAddress(m, "obs_get_main_canvas");
+	static const Frei frei = (Frei)(void *)GetProcAddress(m, "obs_canvas_release");
+	static const Alle alle = (Alle)(void *)GetProcAddress(m, "obs_enum_canvases");
 	static const Mass mass = (Mass)(void *)GetProcAddress(m, "obs_canvas_get_video_info");
-	if (!haupt || !frei || !alle || !neu)
-		return;
+	if (!haupt || !frei || !alle || !mass)
+		return nullptr;
 	struct Suche {
 		void *haupt, *gut;
-	} x{haupt(), nullptr};
+		obs_video_info v;
+	} x{haupt(), nullptr, {}};
 	alle(
 		[](void *p, void *l) {
 			Suche &x = *(Suche *)p;
-			obs_video_info v{};
-			if (l != x.haupt && (!mass || !mass(l, &v) || v.base_height > v.base_width))
+			if (l != x.haupt && mass(l, &x.v) && x.v.base_height > x.v.base_width)
 				x.gut = l;
 			return !x.gut;
 		},
 		&x);
-	if (x.gut)
-		OBSSceneAutoRelease s = neu(x.gut, name.c_str());
 	frei(x.haupt);
+	if (v && x.gut)
+		*v = x.v;
+	return x.gut;
+}
+void hochMass(float &b, float &h)
+{
+	obs_video_info v{};
+	const bool da = hochLeinwand(&v) && v.base_width;
+	b = da ? (float)v.base_width : 1080.f, h = da ? (float)v.base_height : 1920.f;
+}
+void hochSzeneAnlegen(const std::string &name)
+{
+	typedef obs_scene_t *(*Neu)(void *, const char *);
+	static const Neu neu = (Neu)(void *)GetProcAddress(GetModuleHandleW(L"obs.dll"), "obs_canvas_scene_create");
+	if (void *l = hochLeinwand(nullptr); l && neu)
+		OBSSceneAutoRelease s = neu(l, name.c_str());
 }
 std::vector<std::string> hochSzenen()
 {
@@ -328,6 +340,7 @@ void nachsehen()
 			stelle(a, gestellt[a]);
 	sucheFigur();
 }
+void figurNeu() { figurDa = -1; }
 void vergiss()
 {
 	for (int a : {QUER, HOCH})
@@ -351,7 +364,9 @@ void stelle(int a, const std::string &bar)
 	OBSDataAutoRelease ph = p ? obs_data_get_obj(p, "hoch") : nullptr;
 	obs_video_info v{};
 	obs_get_video_info(&v);
-	const float f = a == QUER && v.base_width ? v.base_width / 1920.f : 1;
+	float hb, hh;
+	hochMass(hb, hh);
+	const float f = a == HOCH ? hb / 1080 : v.base_width ? v.base_width / 1920.f : 1;
 	for (const Teil &w : teile(e)) {
 		OBSSceneItem t = obs_scene_find_source(s, w.name.c_str());
 		if (!t)
@@ -367,13 +382,15 @@ void stelle(int a, const std::string &bar)
 		// Hat eine Bar keine eigene Hochkant-Fassung, liegt sie verkleinert in der Mitte, siehe hoch.html
 		OBSDataAutoRelease op = a == QUER ? (p ? obs_data_get_obj(p, w.art.c_str()) : nullptr) : ph ? obs_data_get_obj(ph, w.art.c_str()) : p ? obs_data_get_obj(p, w.art.c_str()) : nullptr;
 		const bool klein = a == HOCH && !ph;
-		auto z = [&](const char *k) { return (float)obs_data_get_double(op, k) * (klein ? 0.5625f : f) + (klein && *k == 'y' ? 656 : 0); };
+		auto z = [&](const char *k) { return (float)obs_data_get_double(op, k) * (klein ? 0.5625f * f : f) + (klein && *k == 'y' ? 656 * f : 0); };
 		float rand[4] = {};
 		OBSDataAutoRelease ra = aus ? obs_data_get_obj(aus, w.name.c_str()) : nullptr;
 		if (!op || z("b") <= 0 || (w.art == "alerts" && !randLesen(ra, rand))) { // ein Alert, der nicht ausgemessen ist, bleibt genau so, wie der Nutzer ihn hat
 			merk = l;
 			continue;
 		}
+		if (w.art == "alerts" && obs_data_get_double(op, "b") * obs_data_get_double(op, "h") > 1920 * 1080 / 2)
+			std::fill(rand, rand + 4, 0.f); // der Platz ist das ganze Bild, so wie sein Overlay: dann auch das ganze Overlay zeigen, nicht den Ausschnitt riesig
 		obs_source_t *q = obs_sceneitem_get_source(t);
 		const float b = (float)obs_source_get_width(q), h = (float)obs_source_get_height(q);
 		if (w.art != "bildschirm" && !(b > 0 && h > 0)) { // beim Start von OBS ist die Kamera noch nicht da: stehen lassen, gleich noch einmal
@@ -404,4 +421,14 @@ void stelle(int a, const std::string &bar)
 		merk = lage(t);
 	}
 	gestellt[a] = bar;
+	// Studio-Modus: Im Stream läuft eine Kopie der Szene. Die Bar darin wechselt mit, also müssen Avatar und Bildschirm es auch
+	OBSSourceAutoRelease aus_ = a == QUER ? obs_get_output_source(0) : nullptr;
+	OBSSourceAutoRelease laeuft = aus_ && obs_source_get_type(aus_) == OBS_SOURCE_TYPE_TRANSITION ? obs_transition_get_active_source(aus_) : nullptr;
+	obs_scene_t *kopie = laeuft ? obs_scene_from_source(laeuft) : nullptr;
+	if (kopie && kopie != s.Get() && !strcmp(obs_source_get_name(laeuft), obs_source_get_name(obs_scene_get_source(s))))
+		for (const Teil &w : teile(e)) {
+			obs_sceneitem_t *von = obs_scene_find_source(s, w.name.c_str()), *nach = obs_scene_find_source(kopie, w.name.c_str());
+			if (von && nach)
+				lageSetzen(nach, lage(von));
+		}
 }

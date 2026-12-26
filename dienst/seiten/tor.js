@@ -77,28 +77,30 @@ function tore(cv, B, hoch) {
     const txt = name.toUpperCase(), platz = sb - 170, br = g.measureText(txt).width; g.translate(x + sb / 2 + 22, sh / 2 + 3); if (br > platz) g.scale(platz / br, 1); g.fillText(txt, 0, 0);
     g.restore();
   }
-  let laeuft = false;
+  let laeuft = false, vor = 0, luecke = 0;
   function bild() {
     if (!laeuft) return;
+    const n = performance.now(); luecke = Math.max(luecke, n - vor); vor = n;
     requestAnimationFrame(bild);
     male(uhr());
   }
   // Einmal unsichtbar vormalen: Die großen Bilder liegen dann schon auf der Grafikkarte, sonst ruckelt das erste Zuschlagen
   cv.style.visibility = 'hidden';
-  t1 = 0; male(ZU + 900); t1 = -1; male(0);
+  t1 = 0; male(ZU + 900); g.getImageData(0, 0, 1, 1); t1 = -1; male(0); // ohne das Auslesen verwirft der Browser das Vormalen, weil gleich danach geleert wird
   return {
     male, zeiten: { ZU, BREMS, AUF },
     nenne: (n) => (name = n),
+    hakt: () => luecke > 100, // seit dem Zuschlagen fehlten Bilder: Der PC ist ausgelastet
     async zu(n, um = Date.now()) {
       versatzUhr = Date.now() - performance.now();
-      name = n; t1 = um; t2 = -1; stand = 0; zuletzt = uhr();
+      name = n; t1 = um; t2 = -1; stand = 0; zuletzt = uhr(); vor = performance.now(); luecke = 0;
       cv.style.visibility = '';
       if (!laeuft) { laeuft = true; bild(); }
-      await warte(Math.max(0, um + ZU + 34 - Date.now()));
+      await warte(Math.max(0, um + ZU + 34 - uhr()));
     },
-    async auf(um = Date.now()) {
+    async auf(um = uhr() + 10) { // uhr() läuft auch weiter, wenn jemand die Uhr des PCs verstellt
       t2 = um;
-      await warte(Math.max(0, um + BREMS + AUF + 34 - Date.now()));
+      await warte(Math.max(0, um + BREMS + AUF + 34 - uhr()));
       laeuft = false; t1 = -1;
       cv.style.visibility = 'hidden';
       male(0);

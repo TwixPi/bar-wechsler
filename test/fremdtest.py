@@ -28,18 +28,19 @@ def seins():
 def hochbild(n,datei=None):
     i=Image.open(io.BytesIO(base64.b64decode(o("GetSourceScreenshot",sourceName=n,canvasUuid=V,imageFormat="png",imageWidth=540,imageHeight=960)["imageData"].split(",",1)[1]))).convert("RGB");datei and i.save(E/datei);return i
 szenen=lambda:{s["sceneName"] for s in o("GetSceneList")["scenes"]};hochsz=lambda:{s["sceneName"] for s in o("GetSceneList",canvasUuid=V)["scenes"]}
-vorher=seins();SEINE=szenen();bildvorher=hochbild(VS,"seins-hoch.png");unser=("Bar hinten","Bar vorn","Hochkant hinten","Hochkant vorn","Aufzugtor","Notbild","Bar-Kamera","Kamera Hintergrund")
+vorher=seins();SEINE=szenen();bildvorher=hochbild(VS,"seins-hoch.png");unser=("Bar hinten","Bar vorn","Hochkant hinten","Hochkant vorn","Aufzugtor","Notbild")
 # ---- Eine KI nimmt aus Versehen seine vollen Szenen
 r=api("obs_einrichten",{"szene":"Bar","avatar":"VTuber","bildschirm":"Capture Card","hochkant":VS});api("wechseln",{"bar":"beispielbar"});time.sleep(3.5)
 ok((r.get("problem") or "").count("gehört dem Nutzer")==2 and seins()==vorher,f"seine vollen Szenen werden abgelehnt und nicht angefasst: {r.get('problem')}")
 # ---- Richtig: eigene Szenen
-r=api("obs_einrichten",{"szene":"Tresen","avatar":"VTuber","bildschirm":"Capture Card","alerts":["Mein Alert"],"hochkant":True,"kamera":True});time.sleep(1)
-ok(not r.get("problem") and "fehler" not in r and hochsz()=={VS,"Bar hochkant"} and {"Tresen","Bar-Kamera"}<=szenen() and seins()==vorher,f"eigene Szenen quer und hochkant, seine unberührt: {r.get('problem') or r.get('fehler') or ''}{hochsz()}")
+r=api("obs_einrichten",{"szene":"Tresen","avatar":"VTuber","bildschirm":"Capture Card","alerts":["Mein Alert"],"hochkant":True});time.sleep(1)
+ok(not r.get("problem") and "fehler" not in r and hochsz()=={VS,"Bar hochkant"} and "Tresen" in szenen() and seins()==vorher,f"eigene Szenen quer und hochkant, seine unberührt: {r.get('problem') or r.get('fehler') or ''}{hochsz()}")
 x=[x["text"] for x in api("pruefen")["punkte"] if "liegt nicht in" in x["text"]];ok(x and "Zocken" not in x[0].split(".")[0],f"Alert in verschachtelter Szene wird gefunden: {x and x[0].split('.')[0]}")
 # ---- Aitum folgt
 def jetzt():
     r=o("CallVendorRequest",vendorName="aitum-vertical-canvas",requestType="current_scene",requestData={});return r["responseData"].get("scene")
 o("SetCurrentProgramScene",sceneName="Tresen");a=warte(lambda:jetzt()=="Bar hochkant",3);o("SetCurrentProgramScene",sceneName="Zocken");b=warte(lambda:jetzt()==VS,3);ok(a and b,f"Aitum zeigt in der Bar unsere Hochkant-Szene, danach wieder seine: {jetzt()}")
+o("SetCurrentProgramScene",sceneName="Zocken");time.sleep(1.5);r=api("obs_einrichten",{"hochkant_immer":True});b=warte(lambda:jetzt()=="Bar hochkant",3);o("SetCurrentProgramScene",sceneName="Alerts");time.sleep(1.5);ok(b and jetzt()=="Bar hochkant","auf Wunsch läuft hochkant immer die Bar, auch beim Spielen");api("obs_einrichten",{"hochkant_immer":False});o("SetCurrentProgramScene",sceneName="Tresen");time.sleep(1);o("SetCurrentProgramScene",sceneName="Zocken");ok(bool(warte(lambda:jetzt()==VS,3)),"und auf Wunsch wieder seine")
 # ---- Import hochkant: gleich groß, gleiche Stelle
 r=api("szene_importieren",{"name":"Alte Bar","szene":"Bar","hochkant_szene":VS,"weglassen":["Spendenziel"]});api("wechseln",{"bar":"alte-bar"});o("SetCurrentProgramScene",sceneName="Tresen");time.sleep(4.5)
 d=anders(bildvorher,hochbild("Bar hochkant","import-hoch.png"));ok(d<3,f"Hochkant importiert sieht aus wie seine Szene, Unterschied {d:.1f} von 255 {r.get('fehler') or ''}")
@@ -61,9 +62,9 @@ ok(all(x[0] and x[2]<3 for x in zuletzt) and max(x[1] for x in zuletzt)>200,f"Da
 # ---- Andere Szenensammlung
 alte=o("GetSceneCollectionList")["currentSceneCollectionName"];o("SetCurrentProgramScene",sceneName="Zocken");time.sleep(.5);o("CreateSceneCollection",sceneCollectionName="Andere");time.sleep(5)
 r=api("obs_ausbauen");f=[x["text"] for x in api("pruefen")["punkte"] if x["art"]=="fehler"];ok(len(szenen())==1 and not [i for i in o("GetInputList")["inputs"] if i["inputName"].startswith(unser)] and "Szenensammlung" in r.get("fehler","") and any("Szenensammlung" in x for x in f),f"andere Sammlung: nichts angelegt {szenen()}, Ausbau dort abgelehnt")
-o("SetCurrentSceneCollection",sceneCollectionName=alte);time.sleep(5);V=finde();ok(seins()==vorher and SEINE|{"Kneipe","Bar-Kamera"}==szenen() and hochsz()=={VS,"Bar hochkant"},f"zurück: alles da {szenen()} {hochsz()}")
+o("SetCurrentSceneCollection",sceneCollectionName=alte);time.sleep(5);V=finde();ok(seins()==vorher and SEINE|{"Kneipe"}==szenen() and hochsz()=={VS,"Bar hochkant"},f"zurück: alles da {szenen()} {hochsz()}")
 # ---- Neustart
-zu(p,o);p,o=startObs();b_.o=o;time.sleep(5);V=finde();l=[x["sourceName"] for x in o("GetSceneItemList",sceneName="Bar hochkant",canvasUuid=V)["sceneItems"]];ok(seins()==vorher and SEINE|{"Kneipe","Bar-Kamera"}==szenen() and hochsz()=={VS,"Bar hochkant"} and len(l)==6+1,f"nach dem Neustart: alles da, nichts doppelt {l}")
+zu(p,o);p,o=startObs();b_.o=o;time.sleep(5);V=finde();l=[x["sourceName"] for x in o("GetSceneItemList",sceneName="Bar hochkant",canvasUuid=V)["sceneItems"]];ok(seins()==vorher and SEINE|{"Kneipe"}==szenen() and hochsz()=={VS,"Bar hochkant"} and len(l)==6+1,f"nach dem Neustart: alles da, nichts doppelt {l}")
 # ---- Ausbau
 o("SetCurrentProgramScene",sceneName="Kneipe");time.sleep(1.5);r=api("obs_ausbauen");time.sleep(1);e=o("GetInputSettings",inputName="Mein Alert")["inputSettings"]
 uebrig=[i["inputName"] for i in o("GetInputList")["inputs"] if i["inputName"].startswith(unser)];teile={"entfernt":bool(r.get("entfernt")),"seine Szenen wie vorher":seins()==vorher,"Szenenliste":szenen()==SEINE,"Hochkant-Szenen":hochsz()=={VS},"Aitum zeigt seine":jetzt()==VS,"Alert wie vorher":e["shutdown"] and e["restart_when_active"],"nichts von uns übrig":not uebrig}

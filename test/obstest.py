@@ -1,4 +1,4 @@
-"""Einbau wie bei einem fremden Nutzer: vorhandene Szene importieren, alles einrichten, Alerts, Vertikal, Kamera, Ausbau.
+"""Einbau wie bei einem fremden Nutzer: vorhandene Szene importieren, alles einrichten, Alerts, Vertikal, Ausbau.
   python werkzeug/unsichtbar.py --kopie --sek 170 -- python test/obstest.py <bar-wechsler.dll> <ergebnisordner> [ordner mit weiteren bars]"""
 from obsbasis import *
 import obsbasis as b_,numpy as np
@@ -18,13 +18,13 @@ neu("Meine Bar","VTuber","image_source",{"file":str(D/"avatar.png")},positionX=-
 neu("Meine Bar","StreamElements","browser_source",{"is_local_file":True,"local_file":str(D/"alarm.html"),"width":1920,"height":1080,"shutdown":True,"restart_when_active":True});o("CreateSceneItem",sceneName="Zocken",sourceName="Capture Card");o("CreateSceneItem",sceneName="Zocken",sourceName="StreamElements")
 o("SetCurrentProgramScene",sceneName="Meine Bar");time.sleep(4);alt=foto("Meine Bar");alt.convert("RGB").save(E/"seine-bar.png")
 s=api("stand");q={x["name"]:x for x in s["obs"]["quellen"]};ok({"VTuber","Capture Card","StreamElements"}<=set(q) and s["obs"]["hochkant_szenen"] and s["obs"]["dienst"],f"KI sieht alles: Hochkant {[x['name'] for x in s['obs']['hochkant_szenen']]}, OBS {s['obs']['obs']}")
-r=api("obs_einrichten",{"avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":True,"kamera":True,"chat":""})
+r=api("obs_einrichten",{"avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":True,"chat":""})
 ok("fehler" not in r and not r["problem"] and r["sicherung"]["gesichert"]>0,f"eingerichtet, vorher gesichert: {r['sicherung'] and r['sicherung']['gesichert']} Sammlungen, Problem {r['problem']}")
 l=lambda **w:[i["sourceName"] for i in o("GetSceneItemList",**w)["sceneItems"]];V=next(c["canvasUuid"] for c in o("GetCanvasList")["canvases"] if "ertical" in c["canvasName"])
 ok(l(sceneName="Bar")==["Notbild","Bar hinten","Capture Card","VTuber","Bar vorn","StreamElements","Aufzugtor"],f"quer von unten: {l(sceneName='Bar')}")
 hoch=lambda n="Bar hochkant":o("GetSceneItemList",sceneName=n,canvasUuid=V)["sceneItems"];ok([i["sourceName"] for i in hoch()]==["Notbild hochkant","Hochkant hinten","Capture Card","VTuber","Hochkant vorn","StreamElements","Aufzugtor hochkant"],f"hochkant von unten: {[i['sourceName'] for i in hoch()]}")
 t=next(i["sceneItemTransform"] for i in hoch() if i["sourceName"]=="StreamElements");ok(t["positionX"]>=0 and 0<t["width"]<=1080 or t["boundsWidth"]==1080,f"Alert passt hochkant ganz ins Bild: {t['width']:.0f} breit, Rahmen {t['boundsWidth']:.0f}")
-ok("Bar-Kamera" in [s["sceneName"] for s in o("GetSceneList")["scenes"]] and l(sceneName="Meine Bar")==["Alter Hintergrund","Capture Card","VTuber","Alter Tresen","StreamElements"],"Kamera-Szene da, seine eigene Szene unberührt")
+ok(l(sceneName="Meine Bar")==["Alter Hintergrund","Capture Card","VTuber","Alter Tresen","StreamElements"],"seine eigene Szene unberührt")
 e=o("GetInputSettings",inputName="StreamElements")["inputSettings"];ok(not e["shutdown"] and not e["restart_when_active"],"Alert lädt nicht mehr bei jedem Szenenwechsel neu")
 # ---- Seine alte Bar wird eine Bar und das Backup
 r=api("szene_importieren",{"name":"Meine alte Bar","szene":"Meine Bar"});ok(r.get("backup")=="meine-alte-bar",f"importiert, ist jetzt das Backup: {r.get('fehler') or r['hinweis']}")
@@ -39,23 +39,20 @@ r=api("pruefen");ok(r["fertig"],"pruefen: "+" | ".join(x["art"]+": "+x["text"][:
 def gelb(i):
     a=np.asarray(i.convert("RGB")).astype(int);y,x=np.where((a[...,0]>220)&(a[...,1]>220)&(a[...,2]<60));return (int(x.min())*2,int(y.min())*2,int(x.max())*2,int(y.max())*2) if len(x)>30 else None
 def alarm():(D/"alarm.txt").write_text(str(time.time()))
-alarm();time.sleep(1);k=gelb(foto("Bar"));ok(bool(k) and abs(k[0]-700)<9 and abs(k[1]-60)<9,f"Alert steht in der Bar genau, wo er ihn kennt: {k}")
+alarm();warte(lambda:gelb(foto("Bar")),3);time.sleep(.3);k=gelb(foto("Bar"));ok(bool(k) and abs(k[0]-700)<9 and abs(k[1]-60)<9,f"Alert steht in der Bar genau, wo er ihn kennt: {k}")
 import threading;threading.Timer(4,alarm).start();r=api("alert_ausmessen",{"name":"StreamElements"});ok("ausgemessen" in r,f"Alert ausgemessen: {r.get('ausgemessen') or r.get('fehler')}")
 A=[x["id"] for x in api("stand")["bars"] if x["alerts"] and x["id"]!="meine-alte-bar"];
 if A:
-    w=platz(A[0])["alerts"];api("wechseln",{"bar":A[0]});time.sleep(3.4);alarm();time.sleep(1);k=gelb(foto("Bar"));ok(bool(k) and k[0]>=w["x"]-6 and k[1]>=w["y"]-6 and k[2]<=w["x"]+w["b"]+6 and k[3]<=w["y"]+w["h"]+6 and k[2]-k[0]>w["b"]*.4,f"{A[0]}: Alert am Platz der Bar {k} in {w}");time.sleep(2.6)
+    w=platz(A[0])["alerts"];api("wechseln",{"bar":A[0]});time.sleep(3.4);alarm();warte(lambda:gelb(foto("Bar")),3);time.sleep(.3);k=gelb(foto("Bar"));ok(bool(k) and k[0]>=w["x"]-6 and k[1]>=w["y"]-6 and k[2]<=w["x"]+w["b"]+6 and k[3]<=w["y"]+w["h"]+6 and k[2]-k[0]>w["b"]*.4,f"{A[0]}: Alert am Platz der Bar {k} in {w}");time.sleep(2.6)
 o("SetCurrentProgramScene",sceneName="Zocken");time.sleep(1);alarm();mal=0;war=False;t0=time.time()
 while time.time()-t0<9:
     if time.time()-t0>1.4 and o("GetCurrentProgramScene")["currentProgramSceneName"]=="Zocken":o("SetCurrentProgramScene",sceneName="Bar")
     x=bool(gelb(foto("StreamElements")));mal+=x and not war;war=x
 ok(mal==1,f"mitten im Alert vom Spiel in die Bar: gezeigt {mal} mal")
-# ---- Kamera
-for n,w in enumerate(("normal","hochkant","beides")):api("kamera_ansicht",{"ansicht":w});time.sleep(1.1);foto("Bar-Kamera").convert("RGB").save(E/f"kamera-{w}.png")
-x={i["sourceName"]:i["sceneItemTransform"]["positionX"] for i in o("GetSceneItemList",sceneName="Bar-Kamera")["sceneItems"]};ok(abs(x["Bar"]-36)<1 and abs(x["Bar hochkant"]-1317)<1,"Kamera zeigt beides nebeneinander")
 r=o("GetSourceScreenshot",sourceName="Bar hochkant",canvasUuid=V,imageFormat="png",imageWidth=540,imageHeight=960);Image.open(io.BytesIO(base64.b64decode(r["imageData"].split(",",1)[1]))).convert("RGB").save(E/"hochkant.png")
 x=next(x for x in fenster.fenster(p.pid) if x[1].startswith("OBS "));fenster.bild(x[0],x[2],x[3],str(E/"obs.png"))
 # ---- Wieder heraus
-r=api("obs_ausbauen");sz=[s["sceneName"] for s in o("GetSceneList")["scenes"]];ok(r.get("entfernt") and "Bar" not in sz and "Bar-Kamera" not in sz and [s["sceneName"] for s in o("GetSceneList",canvasUuid=V)["scenes"]]==["Vertikale Szene"] and not hoch("Vertikale Szene"),f"ausgebaut: {r.get('fehler') or sz}, hochkant {[s['sceneName'] for s in o('GetSceneList',canvasUuid=V)['scenes']]}")
+r=api("obs_ausbauen");sz=[s["sceneName"] for s in o("GetSceneList")["scenes"]];ok(r.get("entfernt") and "Bar" not in sz and [s["sceneName"] for s in o("GetSceneList",canvasUuid=V)["scenes"]]==["Vertikale Szene"] and not hoch("Vertikale Szene"),f"ausgebaut: {r.get('fehler') or sz}, hochkant {[s['sceneName'] for s in o('GetSceneList',canvasUuid=V)['scenes']]}")
 o("SetCurrentProgramScene",sceneName="Meine Bar");time.sleep(1.5);e=o("GetInputSettings",inputName="StreamElements")["inputSettings"];ok(anders(alt,foto("Meine Bar"))<2 and e["shutdown"] and e["restart_when_active"] and not [i for i in o("GetInputList")["inputs"] if i["inputName"].startswith(("Bar","Hochkant","Aufzug","Notbild"))],"danach ist alles wie vorher, auch die Einstellungen des Alerts")
 t=zu(p,o);ok(t<15,f"OBS schließt in {t} s");time.sleep(1.5);ok(not lebt(),"mit OBS endet auch der Dienst")
 (E/"log.txt").write_text("\n".join(z for z in log().splitlines() if "Bar-Wechsler" in z or "Error: Bar" in z),encoding="utf-8");shutil.rmtree(D.parent,ignore_errors=True);sys.exit(bool(b_.schlecht))

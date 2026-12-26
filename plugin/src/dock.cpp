@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Die zwei Docks in OBS: „Bars“ mit Namen, Zufall und Aufzug, „Kamera“ mit den drei Ansichten
+// Das Dock „Bars“ in OBS: Namen, Zufall, Aufzug, Update
 #include "grund.hpp"
 #include <QCheckBox>
 #include <QDockWidget>
@@ -13,7 +13,7 @@
 #include <QWidgetAction>
 
 static QListWidget *liste = nullptr;
-static QPushButton *knopf[3] = {}, *tor = nullptr, *zufall = nullptr, *neues = nullptr;
+static QPushButton *tor = nullptr, *zufall = nullptr, *neues = nullptr;
 
 static QPushButton *neuerKnopf(QBoxLayout *l, const QString &t, bool rastet = false)
 {
@@ -93,21 +93,6 @@ void dockBauen()
 	QObject::connect(liste, &QListWidget::itemClicked, f, [](QListWidgetItem *i) { zeigeBar(i->data(Qt::UserRole).toString().toStdString()); });
 	f->setStyleSheet(orange);
 	obs_frontend_add_dock_by_id("bar-wechsler", "Bars", f);
-
-	auto *kf = new QWidget;
-	auto *kv = new QVBoxLayout(kf);
-	kv->setContentsMargins(4, 4, 4, 4);
-	const char *namen[3] = {"Normal", "Hochkant", "Beides"};
-	for (int i = 0; i < 3; i++) {
-		knopf[i] = neuerKnopf(kv, namen[i], true);
-		QObject::connect(knopf[i], &QPushButton::clicked, kf, [i] {
-			zeigeAnsicht(i);
-			dockAuffrischen();
-		});
-	}
-	kv->addStretch();
-	kf->setStyleSheet(orange);
-	obs_frontend_add_dock_by_id("bar-wechsler-kamera", "Kamera", kf);
 }
 void dockAuffrischen()
 {
@@ -143,22 +128,16 @@ void dockAuffrischen()
 	const bool gewuenscht = gibt("update-wunsch.json");
 	neues->setVisible(!stand.empty());
 	neues->setText(stand == "bereit" ? QString::fromUtf8("Update %1 bereit: OBS neu starten").arg(v.c_str()) : gewuenscht || stand == "laedt" ? QString::fromUtf8("Update %1 wird geladen …").arg(v.c_str()) : stand == "fehler" ? QString::fromUtf8("Update hat nicht geklappt, noch einmal?") : QString::fromUtf8("Update %1 ist da").arg(v.c_str()));
-	for (int i = 0; i < 3; i++) {
-		knopf[i]->setChecked(i == ansicht());
-		knopf[i]->setEnabled(ansicht() >= 0);
-	}
 }
-void dockZeigen() // beim ersten Mal von selbst, danach merkt sich OBS, wo sie liegen. „Kamera“ erst, wenn es sie gibt
+void dockZeigen() // beim ersten Mal von selbst, danach merkt sich OBS, wo es liegt
 {
-	for (auto [start, name, an] : {std::tuple<QWidget *, const char *, bool>{knopf[0], "dock-kamera-gezeigt", ansicht() >= 0}, {liste, "dock-gezeigt", true}}) {
-		if (!an || gibt(name))
-			continue;
-		for (QWidget *w = start; w; w = w->parentWidget())
-			if (auto *d = qobject_cast<QDockWidget *>(w)) {
-				((QMainWindow *)obs_frontend_get_main_window())->addDockWidget(Qt::LeftDockWidgetArea, d);
-				d->setFloating(false);
-				d->show();
-				os_quick_write_utf8_file(pfad(name).c_str(), "1", 1, false);
-			}
-	}
+	if (gibt("dock-gezeigt"))
+		return;
+	for (QWidget *w = liste; w; w = w->parentWidget())
+		if (auto *d = qobject_cast<QDockWidget *>(w)) {
+			((QMainWindow *)obs_frontend_get_main_window())->addDockWidget(Qt::LeftDockWidgetArea, d);
+			d->setFloating(false);
+			d->show();
+			os_quick_write_utf8_file(pfad("dock-gezeigt").c_str(), "1", 1, false);
+		}
 }

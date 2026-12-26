@@ -16,20 +16,19 @@ Gebraucht wird OBS 31.1 oder neuer auf Windows. Für Hochkant das Plugin Aitum V
 - **Saison:** Halloween, Weihnachten und Silvester zeigt der Zufall nur in ihrer Zeit. Von Hand gehen sie immer.
 - **Deine jetzige Bar** wird übernommen und ist das Backup.
 - **Deine Alerts** bleiben deine: dieselbe Quelle, derselbe Ton. Kein Alert kommt doppelt.
-- **Dock „Kamera“** (auf Wunsch): Die virtuelle Kamera zeigt normal, hochkant oder beides, egal welche Szene gerade läuft.
 - **Verschieben:** Einfach in OBS ziehen. Das wird für jede Bar einzeln gemerkt.
 - **Neue Bars:** Datei (HTML, ZIP, Bild, Video) ins Fenster „Bars“ ziehen oder deine KI bauen lassen.
 
 ## Wenn etwas ausfällt
 1. Stürzt das Programm ab, läuft die Bar in OBS weiter, und das Plugin startet es neu.
-2. Lädt eine Bar nicht oder hängt sie, springt nach wenigen Sekunden die Backup-Bar ein.
+2. Lädt eine Bar nicht oder hängt sie, springt nach wenigen Sekunden die Backup-Bar ein, mit Avatar und Spiel am richtigen Platz. Passiert das einer Bar zweimal, lässt der Zufall sie weg.
 3. Fallen die Browserquellen von OBS ganz aus, steht darunter das Notbild, ein gewöhnliches Bild der Backup-Bar.
 
 ## Updates
 Einmal am Tag fragt das Programm bei GitHub nach einer neuen Fassung. Gibt es eine, zeigt das Dock „Update … ist da“. Geladen wird erst nach deinem Klick und deinem Ja, eingebaut erst, wenn du OBS schließt. Bars, Plätze und Einstellungen bleiben. Abschalten: deiner KI sagen „keine Update-Hinweise mehr“.
 
 ## Was ins Internet geht
-Die Frage nach Updates und, wenn du ihn willst, der Twitch-Chat auf der Tafel (nur lesend, ohne Anmeldung). Sonst nichts. Bars laufen eingesperrt: kein Netz, keine Dateien von deinem PC. Die API lauscht nur auf diesem PC, Webseiten und andere Geräte kommen nicht heran.
+Die Frage nach Updates und, wenn du ihn willst, der Twitch-Chat auf der Tafel (nur lesend, ohne Anmeldung) mit seinen Emotes von Twitch, 7TV und BetterTTV. Sonst nichts. Bars laufen eingesperrt: Sie kommen nicht an Dateien und können nichts ins Netz schicken. Ganz dicht ist kein Browser, darum Bars nur von Leuten nehmen, denen du traust. Die API lauscht nur auf diesem PC, Webseiten und andere Geräte kommen nicht heran.
 
 ## Für KIs
 MCP: `Bar-Wechsler.exe mcp`. API: `http://127.0.0.1:47820`, solange OBS oder das Fenster offen ist, `GET /` erklärt alles. Beide können dasselbe.
@@ -37,14 +36,15 @@ MCP: `Bar-Wechsler.exe mcp`. API: `http://127.0.0.1:47820`, solange OBS oder das
 ## Der Ordner
 `%USERPROFILE%\Bar-Wechsler`. Alle Teile treffen sich nur hier.
 ```
-an.json            welche Bar läuft, welche das Backup ist. Wer wechseln will, schreibt hier: bar, backup, um (Uhrzeit in ms, jetzt + 1400), nr (+1)
+an.json            welche Bar läuft, welche das Backup ist. Wer wechseln will, schreibt hier: bar, backup, um (Uhrzeit in ms, jetzt + 1800), nr (+1)
 schalter.json      Aufzug (tor), Zufall, Updates, dazu die Bars, die der Zufall auslässt (ohne)
 einrichtung.json   Szenen und Quellen in OBS
 bars/<id>/         bar.html, platz.json, auf Wunsch vorn.html, hoch.html und hoch-vorn.html. gemerkt.json und hoch-gemerkt.json: was du verschoben hast
 figur.json, ausschnitt.json   ausgemessen: wo in der Avatarkamera die Figur und wo in der Alert-Quelle der Alert steckt
 vorher.json        wie es vor dem Einbau war, für den Ausbau
-sicherung/         Kopien deiner Szenensammlungen. Darin stehen geheime Schlüssel deiner Alerts, nie weitergeben
+sicherung/         Kopien deiner Szenensammlungen: die erste von vor dem Einbau, die neueste und was jünger als zehn Tage ist. Darin stehen geheime Schlüssel deiner Alerts, nie weitergeben
 weg/               weggelegte Bars, gelöscht wird nichts
+alt/               frühere Fassungen geänderter Bars, höchstens zehn je Bar, zehn Tage und 200 MB
 *.html             die Browserquellen in OBS
 ```
 

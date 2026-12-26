@@ -28,7 +28,7 @@ function regen(t){h.globalCompositeOperation='source-over';h.globalAlpha=1;h.cle
 const wolk=document.createElement('canvas');wolk.width=wolk.height=256;{const k=wolk.getContext('2d');for(let i=0;i<40;i++){const w=zufall(i)*TAU,a=80*Math.sqrt(zufall(i+.3)),x=128+Math.cos(w)*a,y=128+Math.sin(w)*a*.6,r=20+zufall(i+.6)*42,g=k.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(200,200,215,.09)');g.addColorStop(1,'rgba(200,200,215,0)');k.fillStyle=g;k.fillRect(x-r,y-r,2*r,2*r)}}
 function nebel(t){for(let i=0;i<14;i++){const b=420+zufall(i)*380,v=(8+zufall(i+.4)*16)*(i%2?1:-1),x=((zufall(i+.2)*1500+t*v)%(B+b)+B+b)%(B+b)-b,y=1690+zufall(i+.8)*150;l.globalAlpha=.55+.25*Math.sin(t*.3+i);l.drawImage(wolk,x,y,b,b*.36)}l.globalAlpha=1}
 const staub=Array.from({length:C.staub||0},(_,i)=>({x:zufall(i)*B,y:zufall(i+.3)*690,p:zufall(i+.6)*TAU,r:.7+zufall(i+.8)*1.3}));
-const ZIEL=Q.has('noch')?Date.now()+Number(Q.get('noch'))*1000:Date.parse('2027-01-01T00:00:00+01:00'),TAFEL={x:1097,y:273,w:448,h:99};
+const JAHR=new Date().getFullYear()+(new Date().getMonth()>5?1:0),ZIEL=Q.has('noch')?Date.now()+Number(Q.get('noch'))*1000:Date.parse(JAHR+'-01-01T00:00:00+01:00'),TAFEL={x:1097,y:273,w:448,h:99};
 // ---------- Feuerwerk: Kugeln im Raum, Luftwiderstand, Glut, Rauch und Lichthof
 const AN=Q.get('feuerwerk')!=='0',WEISS='255,252,240',GOLD='255,190,92',GLUT='255,128,44';
 const FARBEN=['255,70,58','255,150,60','96,170,255','96,232,132','206,120,255','255,120,190','235,240,255'];
@@ -81,10 +81,10 @@ function himmel(dt,rest){h.globalCompositeOperation='source-over';h.globalAlpha=
 function schrift(txt,y,px,f,a=1,sp=0,s=1){l.save();l.translate(TAFEL.x,y);l.scale(s,s);l.textAlign='center';l.textBaseline='middle';l.letterSpacing=sp+'px';l.font=`700 ${px}px Bahnschrift,"Segoe UI",sans-serif`;const b=l.measureText(txt).width;if(b>TAFEL.w-26)l.scale((TAFEL.w-26)/b,1);l.globalAlpha=a;l.shadowColor=`rgb(${f})`;l.shadowBlur=16;l.fillStyle=`rgb(${f})`;l.fillText(txt,sp/2,0);l.shadowBlur=0;l.globalAlpha=a*.55;l.fillStyle='#fffbe8';l.fillText(txt,sp/2,0);l.restore()}
 const zz=n=>String(n).padStart(2,'0');
 function tafel(rest,t){const s=Math.ceil(rest);
- if(rest<=0){schrift('FROHES NEUES JAHR',247,32,'255,200,90',1,2);schrift('2027',294,56,rest>-60&&Math.floor(t*2)%2?'255,95,85':'255,215,120',1,10);return}
+ if(rest<=0){schrift('FROHES NEUES JAHR',247,32,'255,200,90',1,2);schrift(''+JAHR,294,56,rest>-60&&Math.floor(t*2)%2?'255,95,85':'255,215,120',1,10);return}
  if(s<=10){const p=s-rest;schrift(String(s),276,92,'255,95,80',1,0,1.12-.18*Math.min(1,p*2));return}
  const T=Math.floor(s/86400),u=[Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].map(zz).join(':');
- schrift('NOCH BIS 2027',241,21,'255,235,200',.85,5);schrift(T?`${T} ${T>1?'TAGE':'TAG'}  ${u}`:u,287,T?46:60,'255,200,90',1,3)}
+ schrift('NOCH BIS '+JAHR,241,21,'255,235,200',.85,5);schrift(T?`${T} ${T>1?'TAGE':'TAG'}  ${u}`:u,287,T?46:60,'255,200,90',1,3)}
 
 // ---------- Konfetti um Mitternacht, Sekt, Discokugel
 let konfetti=[],rieseln=0;

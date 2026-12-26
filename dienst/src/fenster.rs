@@ -118,7 +118,7 @@ fn hinein(h: HWND, d: HDROP) {
     for i in 0..unsafe { DragQueryFileW(d, u32::MAX, None) } {
         let mut p = vec![0u16; unsafe { DragQueryFileW(d, i, None) } as usize + 1];
         let n = unsafe { DragQueryFileW(d, i, Some(&mut p)) } as usize;
-        let e = kern::von_platte(&PathBuf::from(String::from_utf16_lossy(&p[..n]))).and_then(|(d, name)| Ok((kern::einbauen(&name, &d, &serde_json::Value::Null, false)?, name)));
+        let e = kern::von_platte(&PathBuf::from(String::from_utf16_lossy(&p[..n]))).and_then(|(d, name)| Ok((kern::einbauen(&name, &d, &serde_json::Value::Null, false, false)?, name)));
         t = match e {
             Ok((_, n)) => format!("{n} ist drin"),
             Err(f) => f,

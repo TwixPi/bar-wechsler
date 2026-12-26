@@ -50,7 +50,10 @@ def lebt():
     try:return api("stand")
     except OSError:return None
 import numpy as np
-def roh():return o("GetSourceScreenshot",sourceName="Bar-Kamera",imageFormat="jpg",imageWidth=640,imageHeight=360,imageCompressionQuality=85)["imageData"]
+def pruefbild(hoch): # nur für den Test: quer und hochkant nebeneinander in einer Szene, so zeigt ein einziges Bild beides im selben Moment
+    V=next(c["canvasUuid"] for c in o("GetCanvasList")["canvases"] if "ertical" in c["canvasName"]);o("CreateScene",sceneName="Prüfbild");u=next(s["sceneUuid"] for s in o("GetSceneList",canvasUuid=V)["scenes"] if s["sceneName"]==hoch)
+    for a,x,y,b,h in(({"sourceName":"Bar"},36,190,1245,700),({"sourceUuid":u},1317,36,567,1008)):o("SetSceneItemTransform",sceneName="Prüfbild",sceneItemId=o("CreateSceneItem",sceneName="Prüfbild",**a)["sceneItemId"],sceneItemTransform={"positionX":x,"positionY":y,"boundsType":"OBS_BOUNDS_SCALE_INNER","boundsWidth":b,"boundsHeight":h})
+def roh():return o("GetSourceScreenshot",sourceName="Prüfbild",imageFormat="jpg",imageWidth=640,imageHeight=360,imageCompressionQuality=85)["imageData"]
 def farben(t):
     a=np.asarray(Image.open(io.BytesIO(base64.b64decode(t.split(",",1)[1]))).convert("RGB")).astype(int);r,g,b=a[...,0],a[...,1],a[...,2];m=((r>200)&(g<80)&(b>200))|((r<60)&(g>40)&(g<90)&(b>120));k=int(a.shape[1]*.68);return int(m[:,:k].sum()),int(m[:,k:].sum())
 def fahre(bar):

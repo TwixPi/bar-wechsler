@@ -171,11 +171,17 @@ pub fn laufe(obs: u32, dll: PathBuf) {
     for n in ["update-weg", "update-halb"] {
         let _ = fs::remove_dir_all(o.join(n));
     }
+    kern::aufraeumen();
+    let mut besen = Instant::now();
     let _ = crate::api::starte(); // ist das Fenster offen, hat es die API schon
     let Ok(h) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, obs) }) else { return };
     let (mut naechster, wunsch) = (Instant::now() + Duration::from_secs(if std::env::var_os("BARWECHSLER_UPDATES").is_some() { 2 } else { 25 }), o.join("update-wunsch.json"));
     let _ = fs::remove_file(&wunsch);
     while unsafe { WaitForSingleObject(h, 1000) } == WAIT_TIMEOUT {
+        if besen.elapsed().as_secs() > 86400 {
+            besen = Instant::now();
+            kern::aufraeumen();
+        }
         let bereit = o.join("update").is_dir();
         if !bereit && Instant::now() > naechster && kern::updates() {
             naechster = Instant::now() + Duration::from_secs(86400);

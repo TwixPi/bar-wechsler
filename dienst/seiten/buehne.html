@@ -4,7 +4,7 @@
      Bars laufen eingesperrt: kein Netz, keine Dateien. -->
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src data: blob: http://absolute; worker-src blob: data:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-<style>:root{--b:1920px;--h:1080px}:root.hoch{--b:1080px;--h:1920px}html,body{margin:0;width:var(--b);height:var(--h);overflow:hidden;background:transparent}div{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .3s linear}iframe{position:absolute;left:0;top:0;border:0;width:var(--b);height:var(--h);transform-origin:0 0}.klein{width:1920px;height:1080px;transform:translate(0,656px) scale(.5625)}.fern{width:1920px;height:1080px;transform:translate(-1166px,0) scale(1.7778);filter:blur(14px) brightness(.45)}</style>
+<style>:root{--b:1920px;--h:1080px}:root.hoch{--b:1080px;--h:1920px}html,body{margin:0;width:var(--b);height:var(--h);overflow:hidden;background:transparent}div{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .3s linear}iframe{position:absolute;left:0;top:0;border:0;width:var(--b);height:var(--h);transform-origin:0 0}.klein{width:1920px;height:1080px;transform:translate(0,656px) scale(.5625)}.fern{width:1920px;height:1080px;transform:translate(-1236px,-39px) scale(1.85);filter:blur(14px) brightness(.45)}</style>
 <script>
 const VORN=location.pathname.includes('vorn'),HOCH=/hoch[^/]*$/.test(location.pathname),KOPF=`{{KOPF}}`,warte=(ms)=>new Promise((g)=>setTimeout(g,ms));
 if(HOCH)document.documentElement.className='hoch';
@@ -12,10 +12,10 @@ const WO=location.href.split(/[?#]/)[0].replace(/[^/]*$/,'');
 // Ist eine Datei gerade gesperrt, etwa vom Virenscanner, hängt fetch in OBS sekundenlang. Kleine Dateien liest darum rasch: Bald läuft ein zweiter und dritter Versuch daneben, der erste Erfolg zählt
 const lies=async(p)=>{const r=await fetch(WO+p,{cache:'no-store'});const t=r.ok?await r.text():'';if(!t)throw Error('fehlt: '+p);return t};
 const rasch=(p)=>{let da=false;const nach=async(ms)=>{await warte(ms);return da?'':lies(p)};return Promise.any([lies(p),nach(250),nach(600)]).finally(()=>{da=true})};
-let jetzt=null,nr=null,lauf=0,backup='',sichtbarSeit=Date.now();
+let jetzt=null,nr=null,lauf=0,backup='',sichtbarSeit=performance.now(),runde=performance.now(); // performance.now() springt nicht, wenn jemand die Uhr des PCs stellt
 const funk=new BroadcastChannel('bar-wechsler'+(HOCH?'-hoch':'')); // beide Quellen fallen gemeinsam zurück
-document.addEventListener('visibilitychange',()=>{sichtbarSeit=Date.now()});
-addEventListener('message',(e)=>{for(const f of document.querySelectorAll('iframe'))if(e.source===f.contentWindow&&e.data==='puls')f.puls=Date.now()});
+document.addEventListener('visibilitychange',()=>{sichtbarSeit=performance.now()});
+addEventListener('message',(e)=>{for(const f of document.querySelectorAll('iframe'))if(e.source===f.contentWindow&&e.data==='puls')f.puls=performance.now()});
 function maske(p){ // nur, was vor dem Avatar und dem Bildschirm liegt
   const c=document.createElement('canvas');c.width=1920;c.height=1080;const g=c.getContext('2d'),s=p.bildschirm;
   g.fillRect(0,0,1920,1080);g.globalCompositeOperation='destination-out';if(p.dahinter)g.fill(new Path2D(p.dahinter));if(s)g.fillRect(s.x,s.y,s.b,s.h);
@@ -30,25 +30,34 @@ async function lade(id){
     const h=await lies(`bars/${id}/${VORN&&p.vorn?'vorn':'bar'}.html`);if(VORN&&!p.vorn)m=maske(p);
     if(!HOCH)teile.push([h,'']);else{if(!VORN)teile.push([h,'fern']);teile.push([h,'klein'])}} // ohne eigene Hochkant-Fassung: die ganze Bar in die Mitte, dahinter unscharf vergrößert
   const d=document.createElement('div'),kopf=eigen?KOPF.replace('art:"breit"','art:"hoch"'):KOPF;d.id_=id;d.fs=[];
-  for(const[h,k]of teile){const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.setAttribute('allow','');f.puls=0;f.className=k;if(m)f.style.maskImage=f.style.webkitMaskImage=m;f.srcdoc=kopf+h.replace(/shadowroot(?=mode|delegates|clonable|serializable)/gi,'x-');d.append(f);d.fs.push(f)}
+  for(const[h,k]of teile){const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.setAttribute('allow','');f.puls=0;f.className=k;if(m)f.style.maskImage=f.style.webkitMaskImage=m;f.srcdoc=kopf+h.replace(/shadowroot(?=mode|delegates|clonable|serializable)/gi,'x-').replace(/<link\b[^>]*\b(preconnect|prefetch|preload|prerender)\b/gi,'<x-link ');d.append(f);d.fs.push(f)}
   Object.defineProperty(d,'puls',{get(){return Math.min(...d.fs.map((f)=>f.puls))},set(v){for(const f of d.fs)f.puls=v}});
   document.body.append(d);
-  for(const t=Date.now();!d.puls;await warte(30))if(Date.now()-t>6000){d.remove();throw Object.assign(Error('antwortet nicht'),{haengt:true})}
+  for(const t=performance.now();!d.puls;await warte(30))if(performance.now()-t>6000){d.remove();throw Object.assign(Error('antwortet nicht'),{haengt:true})}
   return d}
 async function zeige(id,um){
   const l=++lauf;let f;
+  await warte(Math.max(0,frei-performance.now()));if(l!==lauf)return;
   try{f=await lade(id)}catch(e){console.error('Bar',id,e.message);if(l===lauf){funk.postMessage({statt:id,haengt:e.haengt});if(id===backup)await warte(5000);if(l===lauf)await ersatz(e.haengt)}return}
   if(l===lauf)await warte(Math.min(3000,Math.max(0,um-Date.now())));
   if(l!==lauf)return f&&f.remove();
   const alt=jetzt;jetzt=f;if(f)f.style.opacity=1;
   await warte(VORN?0:320);if(alt){alt.style.opacity=0;await warte(320);alt.remove()}}
 let wunsch='';
-// Alle Bars laufen im selben Browserprozess. Hängt er, lädt darin auch das Backup nicht: Erst müssen in beiden Quellen alle Seiten weg, dann beendet OBS ihn
-async function ersatz(haengt){const l=++lauf;if(haengt){for(const f of document.querySelectorAll('div'))f.remove();jetzt=null;await warte(2500)}if(l===lauf)zeige(backup||wunsch,0)}
+// Alle Bars laufen im selben Browserprozess. Hängt er, lädt darin auch das Backup nicht: Erst müssen in allen Quellen alle Seiten weg, dann beendet OBS ihn
+// Das Plugin hört die Meldung in OBS mit und macht das Backup richtig zur laufenden Bar, damit auch Avatar, Bildschirm und Alerts umziehen. Ohne Plugin kommt das Backup trotzdem.
+// Ein Aufruf beim Dienst ginge nicht: Der Browser in OBS sperrt Seiten den Zugriff auf den eigenen PC
+let frei=0; // so lange braucht OBS, bis der hängende Prozess weg ist. Vorher geladen, hinge das Backup mit. Zu sehen ist so lange das Notbild, das ist die Backup-Bar als Bild
+async function ersatz(haengt){
+  const l=++lauf,id=wunsch;if(haengt){for(const f of document.querySelectorAll('div'))f.remove();jetzt=null;frei=performance.now()+2500}
+  if(!backup||id===backup)return zeige(backup||wunsch,0);
+  if(!VORN)console.error('Bar-Ausfall: '+id);
+  await warte(1200);if(l===lauf)zeige(backup,0)} // hat das Plugin umgestellt, stand das neue an.json schon da und das hier entfällt
 funk.onmessage=(e)=>{if(e.data.statt===wunsch||e.data.haengt)ersatz(e.data.haengt)};
 (async()=>{for(;;){
   try{const a=JSON.parse(await rasch('an.json'));backup=a.backup||'';if(a.nr!==nr){nr=a.nr;wunsch=a.bar;zeige(a.bar,a.um||0)}}catch{} // halb geschrieben oder weg: einfach weiterlaufen
   // Hängt die Bar? Nur zählen, solange OBS die Quelle zeigt, sonst bremst der Browser die Uhr
-  if(jetzt&&document.visibilityState==='visible'&&Date.now()-sichtbarSeit>9000&&Date.now()-jetzt.puls>8000){console.error('Bar',jetzt.id_,'hängt');funk.postMessage({statt:jetzt.id_,haengt:true});jetzt.puls=Date.now();ersatz(true)}
+  const n=performance.now();if(n-runde>1500){sichtbarSeit=n;if(jetzt)jetzt.puls=n}runde=n; // der PC hat geschlafen oder gehakt, das liegt nicht an der Bar
+  if(jetzt&&document.visibilityState==='visible'&&n-sichtbarSeit>4500&&n-jetzt.puls>3500){console.error('Bar',jetzt.id_,'hängt');funk.postMessage({statt:jetzt.id_,haengt:true});jetzt.puls=n;ersatz(true)}
   await warte(200)}})();
 </script>
