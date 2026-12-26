@@ -42,9 +42,19 @@ Neue MCP-Werkzeuge siehst du oft erst in einer neuen Sitzung. Dann nimm jetzt di
    | **Twitch-Kanal** | für den Chat auf der Tafel. Fragen, ob er das will |
 3. `obs_einrichten` mit allem auf einmal, zum Beispiel:
    ```json
-   {"szene":"Bar","avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":true,"chat":"seinkanal","kamera":""}
+   {"szene":"Bar","avatar":"VTuber","bildschirm":"Capture Card","alerts":["StreamElements"],"hochkant":true,"chat":"seinkanal"}
    ```
-   Gibt es schon eine Szene namens „Bar“, nimm einen anderen Namen, etwa „Bar-Wechsler“. `kamera` nur, wenn er eine virtuelle Kamera mit eigener Ansicht will.
+   **Hochkant: eine Szene oder mehrere?** Das entscheidest du mit ihm. Sieh in `stand` unter `hochkant_szenen` nach, was `darin` liegt:
+   | Was er hat | Vorschlag | Angabe |
+   |---|---|---|
+   | nichts, oder nur eine leere Szene | Eine reicht: Die Bar läuft hochkant immer, das Spiel ist darin zu sehen | `"hochkant_immer":true` |
+   | eine eigene Hochkant-Szene fürs Spielen, die er behalten will | Zwei: in der Bar unsere, beim Spielen seine. Umgeschaltet wird von selbst | `"hochkant_immer":false` |
+   | mehrere, in Aitum schon mit seinen Szenen verknüpft | Alles bleibt, unsere kommt nur in der Bar dazu | `"hochkant_immer":false` |
+   | nur eine alte Hochkant-Bar | Mit `hochkant_szene` importieren, danach reicht eine | `"hochkant_immer":true` |
+
+   Frag ihn: „Sollen deine Zuschauer am Handy beim Spielen weiter die Bar mit dem Spiel darin sehen, oder dein Spiel groß?“ Im Zweifel eine Szene, das ist einfacher. Bei `hochkant_immer` sieht man hochkant auch, wenn der Zufall beim Spielen die Bar wechselt, mit Aufzug davor. Stört ihn das, Zufall aus. Seine Szenen löschst du nie.
+
+   Gibt es schon eine Szene namens „Bar“, nimm einen anderen Namen, etwa „Bar-Wechsler“.
 4. **Seine jetzige Bar übernehmen, das ist Pflicht:** `szene_importieren` mit `name` (frag ihn, wie sie heißen soll), `szene` und, falls vorhanden, `hochkant_szene`. Chat, Timer und Zähler kommen in `weglassen`. Sie wird von selbst das **Backup**: Fällt irgendetwas aus, steht sie da.
    Nennt die Antwort unter `stillstehend` Teile mit einer `datei`, war dort etwas bewegt. Bau die Bar dann mit diesen Dateien nach (`bar_einbauen` mit demselben Namen), damit sie sich wieder bewegt.
 5. `wechseln` auf die importierte Bar und 15 Sekunden warten. Dabei legt sich das Notbild an, die Szene muss dafür nicht zu sehen sein. Fertig ist es, wenn in `stand` bei `obs` `notbild` auf `true` steht.
@@ -76,7 +86,9 @@ Sag ihm in wenigen Sätzen, was er jetzt hat:
 | Alert kommt erst nach dem Zurückschalten | Er fehlt in der Szene, die gerade lief. Dort mit **Einfügen (Verweis)** dazulegen, wie in Abschnitt 5 |
 | Nach der Bar läuft hochkant die falsche Szene | Seine Spielszene ist in Aitum mit keiner Hochkant-Szene verknüpft. Frag ihn, welche dazugehört, und lass sie ihn in Aitum verknüpfen |
 | Bar bleibt schwarz | `bild` und das Protokoll von OBS (`%APPDATA%\obs-studio\logs`, Zeilen mit „Bar“) ansehen |
-| Er will alles wieder los sein | `obs_ausbauen`, dann OBS schließen und die beiden Ordner aus Abschnitt 2 löschen |
+| Der Task-Manager zeigt bei OBS immer mehr Grafikspeicher | Meist nur falsch gezählt: Bei bewegten Browserquellen steigt der Wert für OBS, die Karte wird nicht voller. Es zählt die Gesamtanzeige der Grafikkarte. Läuft die wirklich voll, bekannter OBS-Fehler auf manchen PCs: nach dem Stream OBS neu starten. Kommt es wieder, erklär ihm in OBS unter Einstellungen, Erweitert den Haken **Browserhardwarebeschleunigung aktivieren** und lass ihn entscheiden. Ohne den Haken hat der Prozessor mehr zu tun, und das gilt für alle seine Browserquellen |
+| Eine Bar war vorher besser | `bar_zurueck` |
+| Er will alles wieder los sein | `obs_ausbauen`, dann OBS schließen, deinen MCP-Eintrag wieder entfernen und die beiden Ordner aus Abschnitt 2 löschen |
 
 ## Später
 - **Neue Bar bauen:** Die Regeln stehen in `GET /` und kommen bei MCP von selbst mit. Immer erst `bild` ansehen, dann zeigen, und nur mit seinem Ja, wenn er live ist.

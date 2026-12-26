@@ -1,7 +1,0 @@
-<!doctype html><meta charset="utf-8">
-<!-- Hintergrund der Szene für die virtuelle Kamera, dazu der Name der Bar. Liest nur an.json und platz.json -->
-<style>html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(1400px 900px at 30% 20%,#2a2430,#121217 70%);font-family:"Segoe UI",sans-serif;color:#ffd9a0}
-h1{position:absolute;left:36px;top:56px;margin:0;width:1245px;font-size:76px;line-height:1.15;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s}</style>
-<h1></h1>
-<script>const WO=location.href.split(/[?#]/)[0].replace(/[^/]*$/,''),h=document.querySelector('h1'),j=async(p)=>(await fetch(WO+p,{cache:'no-store'})).json();let an='';
-setInterval(async()=>{try{const a=await j('an.json');if(a.bar===an)return;an=a.bar;const n=(await j(`bars/${a.bar}/platz.json`)).name||a.bar;setTimeout(()=>{h.style.opacity=0;setTimeout(()=>{h.textContent=n;h.style.opacity=1},300)},Math.max(0,Math.min(2000,(a.um||0)-Date.now())))}catch{}},300)</script>

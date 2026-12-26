@@ -17,9 +17,11 @@ const HOCH={{HOCH}},WO=location.href.split(/[?#]/)[0].replace(/[^/]*$/,''),warte
       const a=await lies();
       if(neu(a)&&an&&Date.now()<a.um+300&&document.visibilityState==='visible'){ // erst danach gelesen: Der Umbau ist schon vorbei
         // Sofort zu: Bar, Avatar und Bildschirm wechseln von um bis um + 0,3 s. Der Name kommt unterwegs nach, das Schild fällt erst nach dem Schlag
-        nenne(a.bar);const z=tor.zu('',Date.now()+10),spaetestens=Date.now()+9000;let auf=Math.max(Date.now()+1050,Math.min(a.um,Date.now()+3000)+850);
+        const basis=Date.now()-performance.now(),uhr=()=>basis+performance.now(); // stellt jemand die Uhr des PCs, bleibt das Tor trotzdem nicht zu
+        nenne(a.bar);const z=tor.zu('',uhr()+10),spaetestens=uhr()+9000;let auf=Math.max(uhr()+1050,Math.min(a.um,uhr()+3000)+450);
+        // Auf einem ausgelasteten PC dauert der Umbau dahinter bis zu 1,1 s, dann bleibt es 0,4 s länger zu
         // Ab hier muss es wieder aufgehen, egal was mit den Dateien ist: Es liegt über dem ganzen Bild
-        try{await z;while(Date.now()<Math.min(auf,spaetestens)){await warte(50);const b=await Promise.race([lies().catch(()=>null),warte(500)]);if(neu(b)){nenne(b.bar);auf=Math.max(auf,Math.min(b.um,Date.now()+3000)+850)}}}finally{await tor.auf(Date.now()+10)}}
+        try{await z;while(uhr()<Math.min(auf+(tor.hakt()?400:0),spaetestens)){await warte(50);const b=await Promise.race([lies().catch(()=>null),warte(500)]);if(neu(b)){nenne(b.bar);auf=Math.max(auf,Math.min(b.um,uhr()+3000)+450)}}}finally{await tor.auf()}}
       if(Date.now()-letzter>400)schalter();
     }catch{} // halb geschrieben: gleich noch einmal
     await warte(document.visibilityState==='visible'?40:400)}

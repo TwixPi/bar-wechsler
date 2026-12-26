@@ -58,7 +58,12 @@ struct Bau<'a> {
     /// Fest eingesetzt, braucht zur Laufzeit niemand mehr zu suchen
     drin: BTreeSet<String>,
     hinweise: BTreeSet<String>,
+    summe: usize, // so viel ist schon eingebettet. Dieselbe Datei hundertmal verwiesen, zählt hundertmal
 }
+/// Größer lädt es in OBS nicht mehr flüssig
+const HOECHSTENS: usize = 80 << 20;
+/// Was eine Seite brauchen kann. Alles andere im Ordner bleibt draußen, dort könnte Privates liegen
+const BRAUCHBAR: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp4", "webm", "mov", "ogv", "ogg", "mp3", "wav", "m4a", "aac", "flac", "opus", "woff", "woff2", "ttf", "otf", "css", "js", "mjs", "json", "wasm", "glb", "gltf", "bin", "riv"];
 impl Bau<'_> {
     /// Adresse → Datei im Paket. None, wenn sie nicht ersetzt wird
     fn finde(&mut self, in_: &str, u: &str) -> Option<usize> {
@@ -91,6 +96,10 @@ impl Bau<'_> {
     fn einsetzen(&mut self, in_: &str, u: &str, tiefe: u8) -> Option<String> {
         let i = self.finde(in_, u)?;
         let (n, b) = &self.d[i];
+        self.summe += b.len() * 4 / 3 + 64;
+        if self.summe > HOECHSTENS {
+            return None;
+        }
         self.drin.insert(n.clone());
         if endung(n) == "css" && tiefe < 4 {
             return Some(daten(n, self.stil(n, &String::from_utf8_lossy(b), tiefe + 1).as_bytes()));
@@ -115,8 +124,8 @@ fn kurz(s: &str) -> String {
     s.chars().take(100).collect()
 }
 /// Ergebnis: die eine Seite und was darin nicht gehen wird
-pub fn einbetten(d: &Dateien, start: &str) -> (String, Vec<String>) {
-    let mut b = Bau { d, drin: BTreeSet::new(), hinweise: BTreeSet::new() };
+pub fn einbetten(d: &Dateien, start: &str) -> Result<(String, Vec<String>), String> {
+    let mut b = Bau { d, drin: BTreeSet::new(), hinweise: BTreeSet::new(), summe: 0 };
     let roh = d.iter().find(|(n, _)| n == start).map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
     let t = roh.trim_start_matches('\u{feff}').trim_start();
     // Nur außerhalb der Skripte ersetzen: Darin wäre src='…' Programmtext, darum kümmert sich das Skript unten
@@ -150,12 +159,19 @@ pub fn einbetten(d: &Dateien, start: &str) -> (String, Vec<String>) {
         .iter()
         .filter(|(n, _)| {
             let stamm = n.rsplit('/').next().unwrap_or(n).split('.').next().unwrap_or("");
-            !code.is_empty() && endung(n) != "html" && n != "plaetze.json" && n != "platz.json" && !n.starts_with("vorschau") && (!b.drin.contains(n) || (typ(n).starts_with("image") && code.contains(stamm)))
+            !code.is_empty() && endung(n) != "html" && n != "plaetze.json" && n != "platz.json" && !n.starts_with("vorschau") && BRAUCHBAR.contains(&endung(n).as_str()) && (endung(n) != "json" || code.contains(stamm)) && (!b.drin.contains(n) || (typ(n).starts_with("image") && code.contains(stamm)))
         })
         .filter_map(|(n, x)| Some((n.strip_prefix(&wurzel)?, daten(n, x))))
         .collect();
+    let fremd: Vec<_> = d.iter().map(|x| x.0.as_str()).filter(|n| endung(n) != "html" && !BRAUCHBAR.contains(&endung(n).as_str())).take(5).collect();
+    if !fremd.is_empty() {
+        b.hinweise.insert(format!("Nicht mitgenommen, eine Seite kann damit nichts anfangen: {}", fremd.join(", ")));
+    }
+    if b.summe + rest.values().map(String::len).sum::<usize>() > HOECHSTENS {
+        return Err("Mit allen Bildern wäre die Seite über 80 MB groß, das ruckelt im Stream. Bilder verkleinern (WebP, höchstens 1920 breit) und jedes nur einmal einbinden.".into());
+    }
     let kopf = if rest.is_empty() { String::new() } else { format!("<script>{}</script>", include_str!("nachladen.js").trim().replace("{{DATEIEN}}", &serde_json::to_string(&rest).unwrap().replace('<', "\\u003c"))) };
     let kopf = format!("<!doctype html>{kopf}");
     let o = if o.get(..9).is_some_and(|k| k.eq_ignore_ascii_case("<!doctype")) { o[o.find('>').map_or(0, |i| i + 1)..].to_string() } else { o };
-    (kopf + &o, b.hinweise.into_iter().collect())
+    Ok((kopf + &o, b.hinweise.into_iter().collect()))
 }

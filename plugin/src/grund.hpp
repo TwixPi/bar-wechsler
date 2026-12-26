@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Was alle Teile brauchen. Alles läuft im Bedienfaden von OBS, nur gleite() in kamera.cpp nicht
+// Was alle Teile brauchen. Alles läuft im Bedienfaden von OBS
 #pragma once
 #include <obs-module.h>
 #include <obs-frontend-api.h>
@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,12 +27,27 @@ inline long long uhr()
 inline std::string pfad(const std::string &n) { return ordner + "/" + n; }
 inline bool gibt(const std::string &n) { return os_file_exists(pfad(n).c_str()); }
 // Im selben Ordner lesen und schreiben auch der Dienst und die Seiten, dazu Virenscanner. Ist eine Datei kurz gesperrt, darf nichts verloren gehen:
-// Gelesen wird dann der letzte gute Stand, Geschriebenes wartet hier und wird im Takt nachgeholt
-inline std::map<std::string, std::string> gelesen, wartet;
+// Gelesen wird dann der letzte gute Stand, Geschriebenes wartet hier und wird im Takt nachgeholt. Schreibt inzwischen jemand anders, gilt dessen Stand
+inline std::filesystem::file_time_type geaendert(const std::string &n)
+{
+	std::error_code f;
+	return std::filesystem::last_write_time(std::filesystem::u8path(pfad(n)), f);
+}
+struct Wartet {
+	std::string text;
+	std::filesystem::file_time_type seit; // so alt war die Datei, als es nicht ging
+	long long wieder = 0;
+	int mal = 0;
+};
+inline std::map<std::string, std::string> gelesen;
+inline std::map<std::string, Wartet> wartet;
 inline OBSDataAutoRelease lies(const std::string &n)
 {
-	if (auto w = wartet.find(n); w != wartet.end())
-		return obs_data_create_from_json(w->second.c_str());
+	if (auto w = wartet.find(n); w != wartet.end()) {
+		if (geaendert(n) == w->second.seit)
+			return obs_data_create_from_json(w->second.text.c_str());
+		wartet.erase(w);
+	}
 	OBSDataAutoRelease d;
 	bool da = false;
 	for (int i = 0; i < 4 && !d && (da = gibt(n)); i++) {
@@ -63,16 +79,27 @@ inline bool legeAb(const std::string &n, const std::string &t) // erst daneben, 
 }
 inline void holeNach()
 {
-	for (auto w = wartet.begin(); w != wartet.end();)
-		w = legeAb(w->first, w->second) ? wartet.erase(w) : std::next(w);
+	for (auto w = wartet.begin(); w != wartet.end();) {
+		if (uhr() < w->second.wieder) {
+			++w;
+			continue;
+		}
+		if (geaendert(w->first) != w->second.seit || legeAb(w->first, w->second.text)) {
+			w = wartet.erase(w);
+			continue;
+		}
+		w->second.wieder = uhr() + (++w->second.mal > 10 ? 2000 : 50); // bleibt sie gesperrt, seltener, sonst wird OBS zäh
+		++w;
+	}
 }
 inline void schreibe(obs_data_t *d, const std::string &n)
 {
 	const std::string t = obs_data_get_json(d);
 	wartet.erase(n);
 	gelesen[n] = t;
+	const auto seit = geaendert(n);
 	if (!legeAb(n, t))
-		wartet[n] = t;
+		wartet[n] = {t, seit};
 }
 inline void loesche(const std::string &n)
 {
@@ -118,6 +145,8 @@ Lage lageAusDaten(obs_data_t *o, Lage l);
 void merke(int a);
 void stelle(int a, const std::string &bar);
 void vergiss();
+void figurNeu(); // den Avatar neu ausmessen
+void hochMass(float &b, float &h); // Größe der Hochkant-Leinwand
 void nachsehen(); // alle 3 s: Avatar ausmessen, auf die Kamera warten
 void alertMessen(const std::string &name);
 bool figurFertig();
@@ -133,18 +162,12 @@ void umbenannt(const std::string &alt, const std::string &neu);
 void wiederfinden(); // hat er unsere Szene umbenannt, ohne dass OBS es gemeldet hat?
 void hochFolgt(bool bar); // Aitum zeigt in der Bar unsere Hochkant-Szene, sonst wieder seine
 
-// ---------- kamera.cpp
-void baueKamera(obs_data_t *e);
-void loeseKamera();
-int ansicht(); // -1: keine Kamera-Szene
-void zeigeAnsicht(int i);
-void gleite(void *, float sek);
-
 // ---------- import.cpp
 void bild(bool hoch);
 void notbild(const std::string &bar);
 void importBeginnen(obs_data_t *auftrag);
 void importWeiter();
+void importAbbrechen();
 
 // ---------- dienst.cpp
 void dienstTakt();

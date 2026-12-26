@@ -1,4 +1,5 @@
-# Baut und prüft alles aus dem Code hier. Bei einer Marke v… wird daraus der Download, mit Herkunftsnachweis
+# Baut und prüft alles aus dem Code hier. Bei einer Marke v… wird daraus eine Vorabversion mit Herkunftsnachweis.
+# Vorabversionen bietet das Update niemandem an. Erst freigegeben wird sie zur neuesten
 name: Bauen
 on:
   push:
@@ -32,6 +33,7 @@ jobs:
         run: |
           pip install -q pillow
           python werkzeug/unsichtbar.py --sek 90 -- python test/diensttest.py; if ($LASTEXITCODE) { exit 1 }
+          python test/werkzeugtest.py; if ($LASTEXITCODE) { exit 1 }
       - run: python werkzeug/paket.py plugin/build_x64/RelWithDebInfo/bar-wechsler.dll
       - name: Einrichten wie beim Nutzer, zweimal
         run: |
@@ -45,10 +47,10 @@ jobs:
           "$((Get-ChildItem "$z\bars").Count) Bars, alles da"
       - uses: actions/upload-artifact@v4
         with: { name: paket, path: fertig/*.zip }
-      - if: startsWith(github.ref, 'refs/tags/v')
+      - if: startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
         uses: actions/attest-build-provenance@v2
         with: { subject-path: fertig/*.zip }
       - if: startsWith(github.ref, 'refs/tags/v')
         run: |
           $z = Get-Item fertig/*.zip; "$((Get-FileHash $z).Hash.ToLower())  $($z.Name)`n" -replace "`r", "" | Set-Content SHA256SUMS.txt -NoNewline
-          gh release create $env:GITHUB_REF_NAME $z.FullName SHA256SUMS.txt --title "Bar-Wechsler $env:GITHUB_REF_NAME" --notes "Am einfachsten: den Text aus PROMPT.md deiner KI geben. Von Hand: OBS schließen, entpacken, Einrichten.cmd starten."
+          gh release create $env:GITHUB_REF_NAME $z.FullName SHA256SUMS.txt --title "Bar-Wechsler $env:GITHUB_REF_NAME" --notes-file NEU.md --prerelease

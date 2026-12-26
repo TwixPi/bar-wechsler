@@ -21,9 +21,35 @@ pub fn jetzt() -> u64 {
 fn f<E: std::fmt::Display>(was: &str) -> impl Fn(E) -> String + '_ {
     move |e| format!("{was}: {e}")
 }
+/// Wer liest, ändert und wieder schreibt, hält so lange diese Sperre. Sie gilt für API, Fenster und jeden MCP-Anschluss zusammen
+struct Sperre(windows::Win32::Foundation::HANDLE);
+impl Sperre {
+    fn neu() -> Erg<Self> {
+        use windows::Win32::{Foundation::*, System::Threading::*};
+        let name = windows::core::HSTRING::from(format!("BarWechslerSchreiben{}", ordner().to_string_lossy().to_lowercase().replace(['\\', '/', ':'], "_")));
+        unsafe {
+            let h = CreateMutexW(None, false, &name).map_err(f("Sperre"))?;
+            let w = WaitForSingleObject(h, 10000);
+            if w != WAIT_OBJECT_0 && w != WAIT_ABANDONED {
+                let _ = CloseHandle(h);
+                return Err("Gerade schreibt etwas anderes. Noch einmal versuchen.".into());
+            }
+            Ok(Self(h))
+        }
+    }
+}
+impl Drop for Sperre {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::System::Threading::ReleaseMutex(self.0);
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
 /// Erst daneben schreiben, dann umbenennen: Niemand sieht je eine halbe Datei
 pub fn schreibe(p: &Path, b: &[u8]) -> Erg<()> {
-    let neu = p.with_extension(format!("neu{}", std::process::id()));
+    static ZAEHLER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let neu = p.with_extension(format!("neu{}-{}", std::process::id(), ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     fs::write(&neu, b).map_err(f("Schreiben"))?;
     let mut e = String::new();
     for _ in 0..20 {
@@ -89,7 +115,6 @@ fn seiten() -> Vec<(&'static str, String)> {
     s.push(("tor.html", tor(false, include_bytes!("../seiten/tor-breit-l.webp"), include_bytes!("../seiten/tor-breit-r.webp"))));
     s.push(("tor-hoch.html", tor(true, include_bytes!("../seiten/tor-hoch-l.webp"), include_bytes!("../seiten/tor-hoch-r.webp"))));
     s.push(("chat.html", include_str!("../seiten/chat.html").into()));
-    s.push(("kamera.html", include_str!("../seiten/kamera.html").into()));
     s
 }
 /// Beim Start: Ordner anlegen und die Seiten für OBS hinlegen
@@ -128,7 +153,12 @@ fn bar(id: &str) -> PathBuf {
     ordner().join("bars").join(id)
 }
 pub fn an() -> Value {
-    lies_json(&ordner().join("an.json"))
+    Some(lies_json(&ordner().join("an.json"))).filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+/// Nur die genaue Kennung oder der genaue Name. Für alles, was etwas wegnimmt oder ersetzt
+fn genau(wer: &str) -> Option<String> {
+    let (l, w) = (liste(), wer.trim().to_lowercase());
+    l.iter().find(|(i, _)| *i == w).or_else(|| l.iter().find(|(_, n)| n.to_lowercase() == w)).map(|x| x.0.clone())
 }
 fn finde(wer: &str) -> Erg<String> {
     let (l, k) = (liste(), kennung(wer));
@@ -142,9 +172,13 @@ fn finde(wer: &str) -> Erg<String> {
         .ok_or_else(|| format!("„{wer}“ gibt es nicht. Da sind: {}", l.iter().map(|x| x.0.as_str()).collect::<Vec<_>>().join(", ")))
 }
 fn setze(bar: &str, backup: Option<&str>) -> Erg<()> {
+    setze_in(bar, backup, None)
+}
+fn setze_in(bar: &str, backup: Option<&str>, eilig: Option<u64>) -> Erg<()> {
+    let _sperre = Sperre::neu()?;
     let a = an();
     let b = backup.or(a["backup"].as_str()).filter(|b| self::bar(b).join("bar.html").is_file()).unwrap_or(bar);
-    let vorlauf = if schalter()["aufzug"] == true { 1400 } else { 1000 }; // auf einem ausgelasteten PC braucht das Tor bis zu 1,2 s, bis es zu ist
+    let vorlauf = eilig.unwrap_or(if schalter()["aufzug"] == true { 1800 } else { 1000 }); // auf einem ausgelasteten PC braucht das Tor bis zu 1,6 s, bis es zu ist
     // „um“: In diesem Moment wechseln die Seiten in OBS und das Plugin stellt Avatar und Bildschirm um. So viel Zeit bleibt zum Laden
     schreibe_json(&ordner().join("an.json"), &json!({"bar": bar, "backup": b, "um": jetzt() + vorlauf, "nr": a["nr"].as_u64().unwrap_or(0) + 1}))
 }
@@ -155,9 +189,22 @@ pub fn wechsle(wer: &str) -> Erg<Value> {
     }
     Ok(json!({"an": id, "obs_offen": obs_offen()}))
 }
+/// Neu gebaut: Sie bekommt eine neue Chance
+fn wieder_gut(id: &str) {
+    let q = ordner().join("ausgefallen.json");
+    let mut d = lies_json(&q);
+    if d.as_object_mut().is_some_and(|o| o.remove(id).is_some()) {
+        let _ = schreibe_json(&q, &d);
+    }
+}
 pub fn backup(wer: &str) -> Erg<Value> {
+    let _sperre = Sperre::neu()?;
     let id = finde(wer)?;
     let mut a = an();
+    if !a["bar"].is_string() || !a["nr"].is_u64() {
+        setze(&id, Some(&id))?;
+        return Ok(json!({"backup": id}));
+    }
     a["backup"] = json!(id);
     schreibe_json(&ordner().join("an.json"), &a)?;
     Ok(json!({"backup": id}))
@@ -169,7 +216,10 @@ pub fn obs_offen() -> bool {
     obs()["zeit"].as_u64().is_some_and(|z| jetzt().saturating_sub(z) < 7000)
 }
 pub fn stand() -> Value {
-    let (a, o) = (an(), obs());
+    let (a, mut o) = (an(), obs());
+    if let Some(o) = o.as_object_mut() {
+        o.remove("szenen_ordner");
+    }
     let mut l = vec![];
     for (id, n) in liste() {
         let p = lies_json(&bar(&id).join("platz.json"));
@@ -219,6 +269,15 @@ fn auspacken(b: &[u8], dateiname: &str) -> Erg<Dateien> {
 /// Liest eine Datei oder einen Ordner von der Platte
 pub fn von_platte(p: &Path) -> Erg<(Dateien, String)> {
     let name = p.file_stem().and_then(|n| n.to_str()).unwrap_or("Bar").to_string();
+    // Dort liegen Schlüssel von Alerts und Stream. Eine Bar kommt nie von da
+    let echt = p.canonicalize().map_err(f("Datei"))?;
+    for o in [ordner().join("sicherung"), PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("obs-studio"), obs_ordner()] {
+        if let Ok(o) = o.canonicalize() {
+            if echt.starts_with(&o) || o.starts_with(&echt) {
+                return Err("In diesem Ordner liegen geheime Schlüssel von OBS. Die Bar in einen eigenen Ordner legen.".into());
+            }
+        }
+    }
     if !p.is_dir() {
         if fs::metadata(p).map_err(f("Datei"))?.len() > GRENZE {
             return Err("Die Datei hat über 200 MB.".into());
@@ -266,23 +325,151 @@ fn rechtecke(v: &Value) -> Erg<Value> {
     }
     Ok(o)
 }
-/// Gibt zurück, was in der Bar nicht gehen wird, damit eine KI es gleich beheben kann
-pub fn einbauen(name: &str, d: &Dateien, platz: &Value, zeigen: bool) -> Erg<Value> {
-    let id = kennung(name);
-    if id.is_empty() {
-        return Err("Der Name braucht mindestens einen Buchstaben oder eine Zahl.".into());
+/// Falsche Angaben nicht still übergehen
+fn plaetze_pruefen(v: &Value) -> Erg<()> {
+    for (o, wo) in [(v, ""), (&v["hoch"], "hoch.")] {
+        for k in ["avatar", "bildschirm", "alerts", "chat", "hoch"] {
+            if !o[k].is_null() && !o[k].is_object() {
+                return Err(format!("„{wo}{k}“ muss so aussehen: {{\"x\":100,\"y\":200,\"b\":300,\"h\":400}}."));
+            }
+        }
     }
+    Ok(())
+}
+/// Was der Nutzer in OBS verschoben hat, bleibt. Nur wofür es jetzt neue Angaben gibt, das gilt neu
+fn neu_statt_gemerkt(id: &str, angaben: &Value) -> Erg<()> {
+    for (datei, a) in [("gemerkt.json", angaben), ("hoch-gemerkt.json", &angaben["hoch"])] {
+        let q = bar(id).join(datei);
+        let mut g = lies_json(&q);
+        let Some(o) = g.as_object_mut() else { continue };
+        let vorher = o.len();
+        o.retain(|k, _| !a[k.split(':').next().unwrap_or("")].is_object());
+        if o.len() != vorher {
+            schreibe_json(&q, &g)?;
+        }
+    }
+    Ok(())
+}
+const TEILE: [&str; 4] = ["bar", "vorn", "hoch", "hoch-vorn"];
+fn bilder() -> regex::Regex {
+    regex::Regex::new(r"(data:[\w/+.-]+;base64,)([A-Za-z0-9+/=]{40,})").unwrap()
+}
+/// Name eines Bildes nach seinem Inhalt. So passt er auch noch, wenn davor eins weggefallen ist
+fn bildname(b: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(b.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
+}
+/// Eine Seite der Bar. Bilder stehen darin als BILD_<bar>_<inhalt>, mit_bildern() setzt sie wieder ein
+pub fn lesen(wer: &str, teil: &str, mit_bildern: bool) -> Erg<String> {
+    let id = finde(wer)?;
+    if !TEILE.contains(&teil) {
+        return Err(format!("„teil“ ist eins von {}.", TEILE.join(", ")));
+    }
+    let h = fs::read_to_string(bar(&id).join(format!("{teil}.html"))).map_err(|_| {
+        let da: Vec<_> = TEILE.iter().filter(|n| bar(&id).join(format!("{n}.html")).is_file()).copied().collect();
+        format!("Diese Bar hat kein „{teil}“. Da sind: {}", da.join(", "))
+    })?;
+    Ok(if mit_bildern { h } else { bilder().replace_all(&h, |c: &regex::Captures| format!("{}BILD_{id}_{}", &c[1], bildname(&c[2]))).into_owned() })
+}
+/// Setzt die echten Bilder für die Platzhalter aus lesen() ein, auch aus einer anderen Bar oder einer früheren Fassung
+pub fn mit_bildern(html: &str) -> Erg<String> {
+    let platzhalter = regex::Regex::new(r"base64,BILD_([a-z0-9-]+)_([0-9a-f]{12})").unwrap();
+    let mut fehler = None;
+    let mut vorrat: std::collections::HashMap<String, std::collections::HashMap<String, String>> = Default::default();
+    let neu = platzhalter
+        .replace_all(html, |c: &regex::Captures| {
+            let da = vorrat.entry(c[1].to_string()).or_insert_with_key(|id| {
+                let mut m = std::collections::HashMap::new();
+                for o in fassungen(id).into_iter().chain([bar(id)]) {
+                    for t in TEILE {
+                        let h = fs::read_to_string(o.join(format!("{t}.html"))).unwrap_or_default();
+                        m.extend(bilder().captures_iter(&h).map(|b| (bildname(&b[2]), b[2].to_string())));
+                    }
+                }
+                m
+            });
+            match da.get(&c[2]) {
+                Some(b) => format!("base64,{b}"),
+                None => {
+                    fehler = Some(format!("Das Bild „{}“ gibt es nicht. bar_lesen noch einmal aufrufen und die Namen von dort genau so stehen lassen.", &c[0][7..]));
+                    String::new()
+                }
+            }
+        })
+        .into_owned();
+    if let Some(e) = fehler {
+        return Err(e);
+    }
+    if neu.contains("base64,…") || neu.contains("base64,BILD") || neu.contains("base64,...") {
+        return Err("Darin sind gekürzte Bilder. Die Platzhalter BILD_… aus bar_lesen genau so stehen lassen, dann kommen die echten Bilder wieder hinein.".into());
+    }
+    Ok(neu)
+}
+/// Die Bar, wie sie jetzt ist, aufheben. Die letzten zehn Fassungen bleiben
+fn aufheben(id: &str) -> Erg<()> {
+    let wo = ordner().join("alt").join(id);
+    let ziel = wo.join(jetzt().to_string());
+    fs::create_dir_all(&ziel).map_err(f("Alte Fassung aufheben"))?;
+    for d in fs::read_dir(bar(id)).map_err(f("Alte Fassung aufheben"))?.flatten().filter(|d| d.path().is_file()) {
+        fs::copy(d.path(), ziel.join(d.file_name())).map_err(f("Alte Fassung aufheben"))?;
+    }
+    for x in fassungen(id).iter().rev().skip(10) {
+        let _ = fs::remove_dir_all(x);
+    }
+    Ok(())
+}
+fn fassungen(id: &str) -> Vec<PathBuf> {
+    let mut l: Vec<_> = fs::read_dir(ordner().join("alt").join(id)).into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.join("bar.html").is_file()).collect();
+    l.sort();
+    l
+}
+/// Macht die letzte Änderung an einer Bar rückgängig. Noch einmal aufgerufen, kommt die Änderung wieder
+pub fn zurueck(wer: &str) -> Erg<Value> {
+    let _sperre = Sperre::neu()?;
+    let id = genau(wer).ok_or_else(|| finde(wer).map_or_else(|e| e, |i| format!("Meinst du „{i}“? Dann genau so angeben.")))?;
+    let alt = fassungen(&id).pop().ok_or("Von dieser Bar ist keine frühere Fassung da.")?;
+    aufheben(&id)?;
+    for n in TEILE.iter().map(|t| format!("{t}.html")).chain(["platz.json".into(), "gemerkt.json".into(), "hoch-gemerkt.json".into()]) {
+        match fs::read(alt.join(&n)) {
+            Ok(b) => schreibe(&bar(&id).join(&n), &b)?,
+            Err(_) => drop(fs::remove_file(bar(&id).join(&n))),
+        }
+    }
+    let _ = fs::remove_dir_all(alt);
+    wieder_gut(&id);
+    if an()["bar"] == id.as_str() {
+        setze(&id, None)?;
+    }
+    Ok(json!({"id": id, "hinweis": "Die vorige Fassung ist wieder da. Noch einmal aufrufen macht auch das rückgängig."}))
+}
+/// Gibt zurück, was in der Bar nicht gehen wird, damit eine KI es gleich beheben kann
+/// nur_seiten: Es kamen einzelne Seiten, kein ganzes Paket. Was nicht dabei ist, bleibt, wie es war
+pub fn einbauen(name: &str, d: &Dateien, platz: &Value, zeigen: bool, nur_seiten: bool) -> Erg<Value> {
+    plaetze_pruefen(platz)?;
+    let _sperre = Sperre::neu()?;
+    // Gibt es die Bar schon, unter diesem Namen oder dieser Kennung, wird sie ersetzt. Zwei verschiedene Namen teilen sich nie eine Kennung
+    let gab_es = genau(name);
+    let id = match &gab_es {
+        Some(i) => i.clone(),
+        None => {
+            let k = kennung(name);
+            if k.is_empty() {
+                return Err("Der Name braucht mindestens einen Buchstaben oder eine Zahl.".into());
+            }
+            (1..).map(|n| if n == 1 { k.clone() } else { format!("{}-{n}", k.chars().take(36).collect::<String>()) }).find(|k| !bar(k).exists()).unwrap()
+        }
+    };
     let mut seiten: Vec<_> = d.iter().map(|x| &x.0).filter(|n| endung(n) == "html").collect();
     seiten.sort_by_key(|n| (n.matches('/').count(), !n.ends_with("bar.html") && !n.ends_with("index.html"), n.len()));
     let start = seiten.first().ok_or("Darin ist keine HTML-Datei.")?.to_string();
     let wurzel = start.rsplit_once('/').map_or(String::new(), |x| format!("{}/", x.0));
-    let (html, mut hinweise) = crate::einbetten::einbetten(d, &start);
-    let vorn = d.iter().find(|x| x.0 == format!("{wurzel}vorn.html")).map(|x| crate::einbetten::einbetten(d, &x.0).0);
-    let neben = |n: &str| d.iter().find(|x| x.0 == format!("{wurzel}{n}")).map(|x| crate::einbetten::einbetten(d, &x.0).0);
-    let hoch = neben("hoch.html").zip(neben("hoch-vorn.html"));
+    let (html, mut hinweise) = crate::einbetten::einbetten(d, &start)?;
+    let neben = |n: &str| d.iter().find(|x| x.0 == format!("{wurzel}{n}")).map(|x| crate::einbetten::einbetten(d, &x.0).map(|x| x.0)).transpose();
+    let vorn = neben("vorn.html")?;
+    let hoch = neben("hoch.html")?.zip(neben("hoch-vorn.html")?);
     let alt = lies_json(&bar(&id).join("platz.json"));
     let dabei = ["platz.json", "plaetze.json"].iter().find_map(|n| d.iter().find(|x| x.0 == format!("{wurzel}{n}"))).and_then(|x| serde_json::from_slice::<Value>(&x.1).ok()).unwrap_or(Value::Null);
-    let mut p = json!({"name": name.trim()});
+    let mut p = json!({"name": if name.trim() == id { alt["name"].as_str().unwrap_or(name.trim()) } else { name.trim() }});
     for k in ["alerts", "chat"] {
         if let Some(v) = [&platz[k], &dabei[k], &alt[k]].into_iter().find(|v| v.is_object()) {
             p[k] = rechteck(v, k)?;
@@ -309,35 +496,52 @@ pub fn einbauen(name: &str, d: &Dateien, platz: &Value, zeigen: bool) -> Erg<Val
             p[k] = v.clone();
         }
     }
-    if vorn.is_some() {
+    let ziel = bar(&id);
+    let vorn_bleibt = nur_seiten && vorn.is_none() && !platz["vorn"].is_string() && alt["vorn"] == true && ziel.join("vorn.html").is_file();
+    if vorn.is_some() || vorn_bleibt {
         p["vorn"] = json!(true);
     }
-    let ziel = bar(&id);
-    let neu = !ziel.exists();
+    if vorn_bleibt {
+        hinweise.push("Der Tresen vor dem Avatar (vorn) ist noch der alte. Hat er sich mitgeändert: bar_lesen mit teil=vorn, ändern und als „vorn“ mitgeben. „vorn“ leer lassen (\"\") nimmt ihn weg.".into());
+    }
+    if hoch.is_none() && p["hoch"].is_object() {
+        hinweise.push("Hochkant zeigt noch die alte Fassung. Soll sie sich mitändern: bar_lesen mit teil=hoch und teil=hoch-vorn, ändern und als „hoch_html“ und „hoch_vorn_html“ mitgeben.".into());
+    }
+    let neu = gab_es.is_none();
+    if !neu {
+        aufheben(&id)?;
+    }
     fs::create_dir_all(&ziel).map_err(f("Ordner"))?;
     schreibe_json(&ziel.join("platz.json"), &p)?;
     match vorn {
         Some(v) => schreibe(&ziel.join("vorn.html"), v.as_bytes())?,
+        None if vorn_bleibt => {}
         None => drop(fs::remove_file(ziel.join("vorn.html"))),
     }
     if let Some((h, v)) = hoch {
         schreibe(&ziel.join("hoch.html"), h.as_bytes())?;
         schreibe(&ziel.join("hoch-vorn.html"), v.as_bytes())?;
     }
-    if platz.is_object() {
-        let _ = fs::remove_file(ziel.join("gemerkt.json"));
-        let _ = fs::remove_file(ziel.join("hoch-gemerkt.json")); // neue Angaben gelten vor dem, was in OBS zuletzt verschoben wurde
+    neu_statt_gemerkt(&id, platz)?;
+    if !nur_seiten && dabei.is_object() {
+        neu_statt_gemerkt(&id, &dabei)?;
     }
     schreibe(&ziel.join("bar.html"), html.as_bytes())?;
+    wieder_gut(&id);
     if zeigen || an()["bar"] == id.as_str() {
         setze(&id, None)?;
     }
-    Ok(json!({"id": id, "neu": neu, "an": an()["bar"] == id.as_str(), "hinweise": hinweise}))
+    Ok(json!({"id": id, "neu": neu, "an": an()["bar"] == id.as_str(), "hinweise": hinweise, "rueckgaengig": if neu { Value::Null } else { json!("bar_zurueck") }}))
 }
 pub fn platz(wer: &str, neu: &Value) -> Erg<Value> {
+    plaetze_pruefen(neu)?;
+    let _sperre = Sperre::neu()?;
     let id = finde(wer)?;
     let q = bar(&id).join("platz.json");
     let mut p = lies_json(&q);
+    if !p.is_object() && q.exists() {
+        return Err("platz.json dieser Bar ist beschädigt. bar_zurueck holt die vorige Fassung, sonst die Datei reparieren.".into());
+    }
     if !p.is_object() {
         p = json!({"name": id});
     }
@@ -360,25 +564,21 @@ pub fn platz(wer: &str, neu: &Value) -> Erg<Value> {
         }
     }
     for k in ["dahinter", "davor", "name"] {
-        if neu[k].is_string() {
+        if neu[k].as_str().is_some_and(|t| k != "name" || !t.trim().is_empty()) {
             p[k] = neu[k].clone();
         }
     }
     schreibe_json(&q, &p)?;
-    for n in ["gemerkt.json", "hoch-gemerkt.json"] {
-        let _ = fs::remove_file(bar(&id).join(n));
-    }
+    neu_statt_gemerkt(&id, neu)?;
     if an()["bar"] == id.as_str() {
         setze(&id, None)?;
     }
     Ok(json!({"id": id, "avatar": p["avatar"], "bildschirm": p["bildschirm"], "alerts": p["alerts"], "chat": p["chat"], "hoch": p["hoch"]}))
 }
-pub fn lesen(wer: &str) -> Erg<String> {
-    fs::read_to_string(bar(&finde(wer)?).join("bar.html")).map_err(f("Lesen"))
-}
 /// Legt die Bar nach „weg“, gelöscht wird nichts
 pub fn weg(wer: &str) -> Erg<Value> {
-    let id = finde(wer)?;
+    let _sperre = Sperre::neu()?;
+    let id = genau(wer).ok_or_else(|| finde(wer).map_or_else(|e| e, |i| format!("„{wer}“ gibt es nicht. Meinst du „{i}“? Dann genau so angeben.")))?;
     if an()["bar"] == id.as_str() || an()["backup"] == id.as_str() {
         return Err("Die Bar läuft gerade oder ist das Backup. Erst eine andere nehmen.".into());
     }
@@ -388,6 +588,54 @@ pub fn weg(wer: &str) -> Erg<Value> {
     fs::rename(bar(&id), &ziel).map_err(f("Weglegen"))?;
     Ok(json!({"weg": id, "liegt_in": ziel}))
 }
+/// Nichts sammelt sich an: Was älter als zehn Tage ist, kommt weg. Läuft beim Start und einmal am Tag.
+/// Es bleiben immer die erste Sicherung (OBS vor dem Einbau) und die neueste. Weggelegte Bars löscht nur der Nutzer
+pub fn aufraeumen() {
+    const TAGE: u64 = 10 * 86_400_000;
+    let (o, jetzt) = (ordner(), jetzt());
+    let inhalt = |p: PathBuf| -> Vec<PathBuf> { fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect() };
+    let zeit = |p: &Path| p.file_name().and_then(|n| n.to_str()).and_then(|n| n.parse::<u64>().ok()); // die Ordner heißen nach ihrer Uhrzeit
+    let gross = |p: &Path| fs::read_dir(p).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum::<u64>();
+    let mut s: Vec<_> = inhalt(o.join("sicherung")).into_iter().filter_map(|p| Some((zeit(&p)?, p))).collect();
+    s.sort();
+    let n = s.len();
+    for (i, (t, p)) in s.into_iter().enumerate() {
+        if i > 0 && i + 1 < n && (jetzt.saturating_sub(t) > TAGE || i + 5 < n) {
+            let _ = fs::remove_dir_all(p);
+        }
+    }
+    let mut a: Vec<_> = inhalt(o.join("alt")).into_iter().flat_map(&inhalt).filter_map(|p| Some((zeit(&p)?, p))).collect();
+    a.sort_by(|x, y| y.cmp(x)); // neueste zuerst, zusammen höchstens 200 MB
+    let mut summe = 0;
+    for (t, p) in a {
+        summe += gross(&p);
+        if jetzt.saturating_sub(t) > TAGE || summe > 200 << 20 {
+            let _ = fs::remove_dir_all(&p);
+        }
+        let _ = p.parent().map(fs::remove_dir); // geht nur, wenn er leer ist
+    }
+    // Ausfälle von früher zählen nicht mehr: Vielleicht war nur der PC überlastet, die Bar darf wieder in den Zufall
+    if let Ok(_sperre) = Sperre::neu() {
+        let q = o.join("ausgefallen.json");
+        let mut d = lies_json(&q);
+        if let Some(l) = d.as_object_mut() {
+            let n = l.len();
+            l.retain(|_, x| jetzt.saturating_sub(x["zuletzt"].as_u64().unwrap_or(0)) < TAGE);
+            if l.len() < n {
+                let _ = schreibe_json(&q, &d);
+            }
+        }
+    }
+    // Reste abgebrochener Schreibvorgänge und beiseitegelegte Dateien
+    for p in inhalt(o.clone()).into_iter().chain(inhalt(o.join("bars")).into_iter().flat_map(&inhalt)).filter(|p| p.is_file()) {
+        let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        let alt = p.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).map_or(0, |d| d.as_millis() as u64);
+        let rest = n.ends_with(".plugin") || n.ends_with(".roh") || n.ends_with(".tmp") || n.rsplit('.').next().is_some_and(|e| e.starts_with("neu") && e.len() > 3);
+        if rest && alt > 3_600_000 || (n.starts_with("vorher-") || n.ends_with("-beschaedigt.json")) && alt > TAGE {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
 // ---------- Schalter und Befehle
 pub fn schalter() -> Value {
     let v = lies_json(&ordner().join("schalter.json"));
@@ -395,8 +643,18 @@ pub fn schalter() -> Value {
     json!({"aufzug": v["tor"].as_bool().unwrap_or(true), "zufall": v["zufall"].as_bool().unwrap_or(true), "ohne": ohne, "updates": v["updates"].as_bool().unwrap_or(true)})
 }
 pub fn schalte(v: &Value) -> Erg<Value> {
+    if let Some(k) = ["aufzug", "zufall", "updates"].into_iter().find(|k| !v[k].is_null() && !v[k].is_boolean()) {
+        return Err(format!("„{k}“ ist true oder false."));
+    }
+    if !v["ohne"].is_null() && !v["ohne"].as_array().is_some_and(|l| l.iter().all(Value::is_string)) {
+        return Err("„ohne“ ist eine Liste von Bars, zum Beispiel [\"halloween\"]. Leere Liste: alle dürfen drankommen.".into());
+    }
+    let _sperre = Sperre::neu()?;
     let q = ordner().join("schalter.json");
     let mut s = lies_json(&q);
+    if !s.is_object() && q.exists() {
+        let _ = fs::copy(&q, ordner().join("schalter-beschaedigt.json"));
+    }
     if !s.is_object() {
         s = json!({"tor": true, "zufall": true, "ohne": []});
     }
@@ -430,14 +688,6 @@ pub fn zufall() -> Erg<Value> {
         }
     }
     Err("Es gibt keine andere Bar, die der Zufall nehmen darf.".into())
-}
-pub fn ansicht(v: &str) -> Erg<Value> {
-    let n = ["normal", "hochkant", "beides"].iter().position(|x| *x == v).ok_or("normal, hochkant oder beides.")?;
-    if obs()["ansicht"].as_i64().unwrap_or(-1) < 0 {
-        return Err("Es gibt keine Kamera-Szene. Dafür in obs_einrichten „hochkant“ und „kamera“ angeben.".into());
-    }
-    befehl(json!({"tat": "ansicht", "wert": n}))?;
-    Ok(json!({"kamera_zeigt": v}))
 }
 pub fn alert_messen(name: &str) -> Erg<Value> {
     if !obs()["quellen"].as_array().into_iter().flatten().any(|q| q["name"] == name) {
@@ -541,9 +791,9 @@ pub fn importieren(v: &Value) -> Erg<Value> {
         d.push(("hoch-hinten.png".into(), roh_als_png("import-hinten.roh")?));
         d.push(("hoch-vorn.html".into(), bild("hoch-davor.png")));
         d.push(("hoch-davor.png".into(), roh_als_png("import-vorn.roh")?));
-        p["hoch"] = kasten(&h, 1.);
+        p["hoch"] = kasten(&h, h["leinwand"].as_f64().unwrap_or(1080.) / 1080.);
     }
-    let r = einbauen(&name, &d, &p, false)?;
+    let r = einbauen(&name, &d, &p, false, false)?;
     let id = r["id"].as_str().unwrap().to_string();
     // Genau die Plätze, Größen und Zuschnitte aus seiner Szene
     schreibe_json(&bar(&id).join("gemerkt.json"), &q["lagen"])?;
@@ -559,6 +809,10 @@ pub fn importieren(v: &Value) -> Erg<Value> {
 
 // ---------- OBS einrichten, prüfen, wieder herausnehmen
 fn obs_ordner() -> PathBuf {
+    // Das Plugin weiß es genau, auch bei einem tragbaren OBS
+    if let Some(p) = obs()["szenen_ordner"].as_str().filter(|p| Path::new(p).is_dir()) {
+        return p.into();
+    }
     std::env::var_os("BARWECHSLER_OBS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("obs-studio")).join("basic").join("scenes")
 }
 /// Kopiert alle Szenensammlungen von OBS. Darin stecken Adressen von Alerts mit Schlüssel, darum bleibt die Sicherung auf diesem PC
@@ -598,13 +852,17 @@ pub fn einrichten(v: &Value) -> Erg<Value> {
     let mut e = lies_json(&q);
     let sicherung = if ordner().join("vorher.json").exists() { Value::Null } else { sichern()? };
     if !e.is_object() || e["weg"] == true {
-        e = json!({"szene": "Bar", "avatar": "", "bildschirm": "", "alerts": [], "hochkant": "", "chat": "", "kamera": ""});
+        e = json!({"szene": "Bar", "avatar": "", "bildschirm": "", "alerts": [], "hochkant": "", "chat": ""});
     }
     if let Some(ja) = v["hochkant"].as_bool() {
         e["hochkant"] = json!(if ja { "Bar hochkant" } else { "" });
     }
-    if let Some(ja) = v["kamera"].as_bool() {
-        e["kamera"] = json!(if ja { "Bar-Kamera" } else { "" });
+    // Hat er für Hochkant sonst nichts, bleibt unsere Szene immer an. Sonst sähen die Zuschauer beim Spielen ein leeres Bild
+    let eigene = |e: &Value| obs()["hochkant_szenen"].as_array().into_iter().flatten().any(|s| s["name"] != e["hochkant"] && s["darin"].as_array().is_some_and(|d| !d.is_empty()));
+    if let Some(ja) = v["hochkant_immer"].as_bool() {
+        e["hochkant_immer"] = json!(ja);
+    } else if !e["hochkant_immer"].is_boolean() {
+        e["hochkant_immer"] = json!(!eigene(&e));
     }
     let (hier, dort) = (obs()["sammlung"].as_str().unwrap_or("").to_string(), e["sammlung"].as_str().unwrap_or("").to_string());
     if !dort.is_empty() && dort != hier && !sammlung_da(&dort) {
@@ -614,7 +872,7 @@ pub fn einrichten(v: &Value) -> Erg<Value> {
         return Err(format!("Eingerichtet ist die Szenensammlung „{dort}“, offen ist „{hier}“. Erst in OBS dorthin wechseln, oder dort obs_ausbauen."));
     }
     e["sammlung"] = json!(hier);
-    for k in ["szene", "avatar", "bildschirm", "hochkant", "kamera"] {
+    for k in ["szene", "avatar", "bildschirm", "hochkant"] {
         if let Some(t) = v[k].as_str() {
             e[k] = json!(t);
         }
@@ -710,7 +968,7 @@ pub fn pruefen() -> Value {
     let alerts: Vec<String> = e["alerts"].as_array().into_iter().flatten().map(|x| text(&x["name"])).collect();
     let gemessen = lies_json(&ordner().join("ausschnitt.json"));
     for a in &alerts {
-        let ohne: Vec<&str> = szenen.iter().filter(|s| !s.1.is_empty() && s.0 != text(&e["kamera"]) && !steckt(&szenen, &s.0, a, 0)).map(|s| s.0.as_str()).collect();
+        let ohne: Vec<&str> = szenen.iter().filter(|s| !s.1.is_empty() && !steckt(&szenen, &s.0, a, 0)).map(|s| s.0.as_str()).collect();
         if !ohne.is_empty() {
             sag("hinweis", format!("Der Alert „{a}“ liegt nicht in: {}. Kommt dort einer, zeigt OBS ihn erst beim Zurückschalten. Spielt er in einer davon, zeig ihm den Klickweg: in der Bar Rechtsklick auf den Alert, Kopieren, dann in der Spielszene Rechtsklick, Einfügen (Verweis). Nie eine neue Quelle anlegen.", ohne.join(", ")));
         }
@@ -733,6 +991,17 @@ pub fn pruefen() -> Value {
     let hoch: Vec<String> = o["hochkant_szenen"].as_array().into_iter().flatten().map(|x| text(&x["name"])).collect();
     if text(&e["hochkant"]).is_empty() && !hoch.is_empty() && !szene.is_empty() {
         sag("frage", format!("Es gibt eine Leinwand für Hochkant mit den Szenen {}. Soll die Bar dort auch laufen? Dann hochkant=true, sie bekommt eine eigene Szene.", hoch.join(", ")));
+    }
+    if !text(&e["hochkant"]).is_empty() {
+        let andere: Vec<_> = hoch.iter().filter(|h| **h != text(&e["hochkant"])).map(|h| format!("„{h}“")).collect();
+        sag("hinweis", if e["hochkant_immer"] == true {
+            format!("Hochkant läuft immer „{}“, auch beim Spielen{}.", text(&e["hochkant"]), if andere.is_empty() { String::new() } else { format!(". Daneben gibt es noch {}, die laufen dann nie. Soll beim Spielen eine davon laufen: obs_einrichten mit hochkant_immer=false", andere.join(", ")) })
+        } else {
+            format!("Hochkant läuft in der Bar „{}“, sonst die Szene, die vorher lief ({}). Soll immer nur die Bar laufen: obs_einrichten mit hochkant_immer=true.", text(&e["hochkant"]), andere.join(", "))
+        });
+    }
+    for (b, x) in lies_json(&ordner().join("ausgefallen.json")).as_object().into_iter().flatten() {
+        sag("hinweis", format!("Die Bar „{b}“ ist {} mal ausgefallen, das Backup sprang ein.{} bar_lesen und den Fehler suchen, oder bar_zurueck.", x["mal"], if x["mal"].as_u64() > Some(1) { " Der Zufall lässt sie jetzt weg." } else { "" }));
     }
     if o["notbild"] != true && !szene.is_empty() {
         sag("hinweis", "Das Notbild fehlt noch. Die Backup-Bar einmal zehn Sekunden zeigen, dann legt es sich von selbst an.".into());

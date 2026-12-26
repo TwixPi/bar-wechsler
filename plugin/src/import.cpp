@@ -234,10 +234,19 @@ void importWeiter()
 		return;
 	obs_video_info v{};
 	obs_get_video_info(&v);
-	const float qb = im.hoch ? 1080.f : (float)v.base_width, qh = im.hoch ? 1920.f : (float)v.base_height;
+	float hb, hh;
+	hochMass(hb, hh);
+	const float qb = im.hoch ? hb : (float)v.base_width, qh = im.hoch ? hh : (float)v.base_height;
 	const uint32_t b = im.hoch ? 1080 : 1920, h = im.hoch ? 1920 : 1080;
 	ablegen("import-hinten.roh", zeichne(obs_scene_get_source(im.hinten), b, h, qb, qh, true));
 	ablegen("import-vorn.roh", zeichne(obs_scene_get_source(im.vorn), b, h, qb, qh, true));
 	obs_data_set_double(im.ergebnis, "leinwand", qb);
 	fertig(nullptr);
+}
+void importAbbrechen() // OBS lädt um oder macht zu: nichts festhalten
+{
+	if (im.um)
+		fertig("Abgebrochen, OBS hat die Szenensammlung gewechselt oder wurde geschlossen. Noch einmal versuchen.");
+	im.auftrag = nullptr;
+	im.ergebnis = nullptr;
 }

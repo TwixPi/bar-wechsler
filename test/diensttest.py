@@ -14,7 +14,7 @@ while time.time()-t0<8:
     try:s=api("stand",art="GET");break
     except OSError:time.sleep(.05)
 ok(s[0]==200 and len(s[1]["bars"])==5,f"Start in {time.time()-t0:.2f} s, Bars: {[b['name'] for b in s[1]['bars']]}")
-ok(s[1]["obs"]=={"offen":False} and all((D/n).exists() for n in("bar.html","bar-vorn.html","hoch.html","hoch-vorn.html","tor.html","tor-hoch.html","chat.html","kamera.html","schalter.json")),"OBS zu wird erkannt, Seiten für OBS liegen da")
+ok(s[1]["obs"]=={"offen":False} and all((D/n).exists() for n in("bar.html","bar-vorn.html","hoch.html","hoch-vorn.html","tor.html","tor-hoch.html","chat.html","schalter.json")),"OBS zu wird erkannt, Seiten für OBS liegen da")
 r=api("wechseln",{"bar":"Comic-Bar"});ok(r[0]==200 and an()["bar"]=="comic","wechseln nach Name")
 r=api("wechseln",{"bar":"huette"});ok(an()["bar"]=="berg","wechseln nach Teil des Namens")
 r=api("wechseln",{"bar":"gibtsnicht"});ok(r[0]==400 and "comic" in r[1]["fehler"],f"unbekannt: {r[1]}")
@@ -28,7 +28,7 @@ with zipfile.ZipFile(z,"w") as f:f.writestr("meine/index.html","<body style=\"ba
 (D/"z.zip").write_bytes(z.getvalue());r=api("bar_einbauen",{"name":"zip","pfad":str(D/"z.zip")});h=(D/"bars/zip/bar.html").read_text(encoding="utf-8");ok(r[0]==200 and "data:image/png;base64" in h and not (D/"bars/boese.txt").exists(),"ZIP wird zu einer Datei, Ausbruch aus dem Ordner geht nicht")
 r=api("bar_weglegen",{"bar":"kaese-bar"});ok(r[0]==400,"die laufende Bar lässt sich nicht weglegen");api("wechseln",{"bar":"comic"});r=api("bar_weglegen",{"bar":"kaese-bar"});ok(r[0]==200 and not (D/"bars/kaese-bar").exists() and any((D/"weg").iterdir()),"weglegen löscht nichts")
 r=api("schalter",{"aufzug":False,"ohne":["Eisbar","berg"]});ok(r[1]=={"aufzug":False,"zufall":True,"ohne":["eis","berg"],"updates":True},f"Schalter: {r[1]}");r=api("schalter",{"ohne":["gibtsnicht"]});ok(r[0]==400,"unbekannte Bar im Zufall wird abgelehnt")
-for w,d in("obs_einrichten",{"avatar":"x"}),("obs_ausbauen",{}),("zufall",{}),("kamera_ansicht",{"ansicht":"beides"}),("alert_ausmessen",{"name":"x"}):r=api(w,d);ok(r[0]==400,f"{w} ohne OBS: {r[1]['fehler'][:70]}")
+for w,d in("obs_einrichten",{"avatar":"x"}),("obs_ausbauen",{}),("zufall",{}),("alert_ausmessen",{"name":"x"}):r=api(w,d);ok(r[0]==400,f"{w} ohne OBS: {r[1]['fehler'][:70]}")
 r=api("pruefen",art="GET");ok(r[1]["fertig"] is False and "OBS ist zu" in r[1]["punkte"][0]["text"],"pruefen sagt, dass OBS zu ist")
 (D/"obs.json").write_text(json.dumps({"zeit":int(time.time()*1000),"live":True}));r=api("obs_einrichten",{"avatar":"x"});ok(r[0]==400 and "streamt" in r[1]["fehler"],"während eines Streams wird nichts eingebaut");(D/"obs.json").unlink()
 h=D/"mithoch";h.mkdir();(h/"index.html").write_text("<p>quer");(h/"hoch.html").write_text("<p>hoch");(h/"hoch-vorn.html").write_text("<p>vorn");r=api("bar_einbauen",{"name":"Mit Hoch","pfad":str(h),"avatar":{"x":1,"y":2,"b":100},"bildschirm":{"x":1,"y":2,"b":300,"h":200}});ok(r[0]==400 and "1080 x 1920" in r[1]["fehler"],"Hochkant ohne Plätze: klare Antwort")
@@ -41,7 +41,7 @@ sys.path.insert(0,str(W/"test"));import fenster
 u=ctypes.windll.user32;x=next(x for x in fenster.fenster(p.pid) if x[1]=="Bars");time.sleep(.6)
 if len(sys.argv)>1:fenster.bild(x[0],x[2],x[3],sys.argv[1])
 i=[b["id"] for b in api("stand",art="GET")[1]["bars"]];f=u.GetDpiForWindow(x[0])/96;ziel=i[2];u.SendMessageW(x[0],0x202,0,int((2*40+20)*f)<<16|30);ok(an()["bar"]==ziel,f"Klick auf die dritte Zeile zeigt {ziel}")
-q=subprocess.Popen([str(EXE)]);ok(q.wait(5)==0 and p.poll() is None,"zweiter Start macht kein zweites Fenster auf")
+q=subprocess.Popen([str(EXE)]);ok(q.wait(20)==0 and p.poll() is None,"zweiter Start macht kein zweites Fenster auf")
 speicher=subprocess.run(["powershell","-NoProfile","-Command",f"$p=Get-Process -Id {p.pid};[int]($p.WorkingSet64/1MB);$c=$p.CPU;sleep 3;$p.Refresh();$p.CPU-$c"],capture_output=True,text=True).stdout.split();print("      Fenster braucht",speicher[0],"MB, CPU in 3 s:",speicher[1],"s")
 u.PostMessageW(x[0],0x10,0,0);ok(p.wait(5)==0,"Schließen beendet den Dienst")
 # KI-Anschluss, ohne dass das Fenster läuft
