@@ -53,7 +53,8 @@ static void neuesHolen(QWidget *f)
 	OBSDataAutoRelease u = lies("update.json");
 	if (text(u, "stand") != "da" && text(u, "stand") != "fehler")
 		return;
-	const QString was = QString::fromStdString(text(u, "text")).left(700);
+	QString was = QString::fromStdString(text(u, "text"));
+	was.truncate(700); // left() gäbe es hier erst ab Qt 6.7, dann lädt das Plugin in OBS 30.2 nicht
 	if (QMessageBox::question(f, "Bar-Wechsler " + QString::fromStdString(text(u, "neu")), was + QString::fromUtf8("\n\nJetzt laden? Eingebaut wird es, wenn du OBS das nächste Mal schließt. Deine Bars und Einstellungen bleiben.")) != QMessageBox::Yes)
 		return;
 	OBSDataAutoRelease w = obs_data_create();

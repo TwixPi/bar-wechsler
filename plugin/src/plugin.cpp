@@ -308,6 +308,26 @@ static void ausgefallen() // Backup zur laufenden Bar machen, mit allen Plätzen
 	schreibe(a, "an.json");
 	sag(LOG_WARNING, "Bar %s ist ausgefallen, jetzt läuft das Backup %s", id.c_str(), b.c_str());
 }
+// ---------- Nach jedem Wechsel zeichnen die Seiten ein paar Sekunden weiter, auch wenn sie gerade niemand sieht. Sonst steht beim Zurückkommen kurz die alte Bar da
+static std::vector<OBSSource> wach;
+static long long wachBis = 0;
+static void schlafen()
+{
+	for (const OBSSource &q : wach)
+		obs_source_dec_showing(q);
+	wach.clear();
+	wachBis = 0;
+}
+static void wecken(long long bis)
+{
+	schlafen();
+	for (const char *n : {"bar.html", "bar-vorn.html", "hoch.html", "hoch-vorn.html"})
+		if (OBSSourceAutoRelease q = sucheSeite(n)) {
+			obs_source_inc_showing(q);
+			wach.emplace_back(q.Get());
+		}
+	wachBis = bis;
+}
 // ---------- Der Takt, alle 50 ms
 static void takt()
 {
@@ -324,9 +344,13 @@ static void takt()
 	if (n % 2 == 0)
 		if (OBSDataAutoRelease a = lies("an.json"); a && obs_data_get_int(a, "nr") != anNr) {
 			const std::string bar = text(a, "bar");
-			if (brav(bar))
+			if (brav(bar)) {
 				anNr = obs_data_get_int(a, "nr"), ziel = bar, um = std::min(uhr() + 3000, (long long)obs_data_get_int(a, "um") + 150), offen = true; // mitten in der Blende der Seite
+				wecken(um + 5000);
+			}
 		}
+	if (wachBis && uhr() >= wachBis)
+		schlafen();
 	if (offen && uhr() >= um && !amLegen) {
 		offen = false;
 		for (int a : {QUER, HOCH}) {
@@ -378,14 +402,14 @@ static void takt()
 		os_unlink(pfad("bild.wunsch").c_str());
 		bildUm = uhr() + 500; // eine Quelle, die gerade niemand sieht, zeichnet sonst nichts Neues
 		for (const char *n : {bildHoch ? "hoch.html" : "bar.html", bildHoch ? "hoch-vorn.html" : "bar-vorn.html"})
-			if (OBSSourceAutoRelease q = seitenQuelle(n))
+			if (OBSSourceAutoRelease q = sucheSeite(n))
 				obs_source_inc_showing(q);
 	}
 	if (bildUm && uhr() >= bildUm) {
 		bildUm = 0;
 		bild(bildHoch);
 		for (const char *n : {bildHoch ? "hoch.html" : "bar.html", bildHoch ? "hoch-vorn.html" : "bar-vorn.html"})
-			if (OBSSourceAutoRelease q = seitenQuelle(n))
+			if (OBSSourceAutoRelease q = sucheSeite(n))
 				obs_source_dec_showing(q);
 	}
 	if (n % 6 == 3)
@@ -473,6 +497,7 @@ static void ereignis(obs_frontend_event e, void *)
 				if (!gestellt[a].empty())
 					merke(a);
 		ruht = true;
+		schlafen();
 		importAbbrechen();
 	} else if (e == OBS_FRONTEND_EVENT_SCENE_CHANGED && !ruht) {
 		barPruefen();

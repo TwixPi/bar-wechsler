@@ -56,7 +56,9 @@ static std::string zeichne(obs_source_t *q, uint32_t b, uint32_t h, float qb, fl
 }
 void bild(bool hoch) // nur die Bar selbst, nie der Bildschirm oder der Avatar
 {
-	OBSSourceAutoRelease q = seitenQuelle(hoch ? "hoch.html" : "bar.html"), v = seitenQuelle(hoch ? "hoch-vorn.html" : "bar-vorn.html"); // der Tresen vor dem Avatar gehört dazu
+	OBSSourceAutoRelease q = sucheSeite(hoch ? "hoch.html" : "bar.html"), v = sucheSeite(hoch ? "hoch-vorn.html" : "bar-vorn.html"); // der Tresen vor dem Avatar gehört dazu
+	if (!q)
+		return; // nicht eingerichtet oder eine andere Szenensammlung ist offen
 	ablegen("bild.roh", hoch ? zeichne(q, 720, 1280, 1080, 1920, false, v) : zeichne(q, 1280, 720, 1920, 1080, false, v));
 }
 
@@ -73,6 +75,8 @@ static std::string bmp(const std::string &roh)
 void notbild(const std::string &bar) // aufgerufen, wenn die Backup-Bar schon einige Sekunden ruhig zu sehen ist
 {
 	OBSDataAutoRelease alt = lies("notbild.json"), e = einrichtung();
+	if (!e)
+		return;
 	const bool hoch = !text(e, "hochkant").empty();
 	const std::string soll = bar + (hoch ? "+hoch" : "");
 	if (text(alt, "bar") == soll && gibt("notbild.bmp"))
@@ -80,7 +84,9 @@ void notbild(const std::string &bar) // aufgerufen, wenn die Backup-Bar schon ei
 	for (int a : {QUER, HOCH}) {
 		if (a && !hoch)
 			continue;
-		OBSSourceAutoRelease q = seitenQuelle(a ? "hoch.html" : "bar.html"), v = seitenQuelle(a ? "hoch-vorn.html" : "bar-vorn.html");
+		OBSSourceAutoRelease q = sucheSeite(a ? "hoch.html" : "bar.html"), v = sucheSeite(a ? "hoch-vorn.html" : "bar-vorn.html");
+		if (!q)
+			return;
 		const uint32_t b = a ? 1080 : 1920, h = a ? 1920 : 1080;
 		const std::string roh = zeichne(q, b, h, (float)b, (float)h, false, v);
 		size_t hell = 0;

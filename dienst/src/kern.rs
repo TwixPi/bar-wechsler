@@ -998,7 +998,7 @@ pub fn pruefen() -> Value {
     let (o, e, mut l) = (obs(), lies_json(&ordner().join("einrichtung.json")), vec![]);
     let mut sag = |art: &str, t: String| l.push(json!({"art": art, "text": t}));
     if !obs_offen() {
-        sag("fehler", "OBS ist zu oder das Plugin fehlt. Liegt bar-wechsler.dll in C:\\ProgramData\\obs-studio\\plugins\\bar-wechsler\\bin\\64bit? Das OBS muss 31.1 oder neuer sein.".into());
+        sag("fehler", "OBS ist zu oder das Plugin fehlt. Liegt bar-wechsler.dll in C:\\ProgramData\\obs-studio\\plugins\\bar-wechsler\\bin\\64bit? Das OBS muss 30.2 oder neuer sein. Ein tragbares OBS lädt nur Plugins aus seinem eigenen Ordner.".into());
         return json!({"fertig": false, "punkte": l});
     }
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();

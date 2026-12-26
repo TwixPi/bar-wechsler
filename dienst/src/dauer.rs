@@ -134,7 +134,7 @@ fn einbauen(dll: &Path) -> Erg<()> {
         let _ = fs::rename(&alt, &exe);
         return Err(x.to_string());
     }
-    for n in ["LIESMICH.md", "ASTRA.md", "LICENSE", "LICENSE-Plugin"] {
+    for n in ["LIESMICH.md", "ASTRA.md", "LICENSE", "LICENSE-Plugin", "LICENSE-Schrift.txt", "LICENSE-Fremde-Pakete.txt"] {
         let _ = fs::copy(neu.join(n), o.join(n));
     }
     for b in fs::read_dir(neu.join("bars")).into_iter().flatten().flatten() {

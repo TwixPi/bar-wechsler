@@ -9,8 +9,11 @@ Lies zuerst https://raw.githubusercontent.com/TwixPi/bar-wechsler/main/ASTRA.md 
 
 Wichtig:
 - Nicht, während ich live bin. Vorher alles sichern.
+- Erst nur in einer Kopie meiner Szenensammlung. Mein jetziges OBS bleibt, wie es ist, damit ich jederzeit zurück kann.
+- Eins nach dem anderen. Sag mir kurz und einfach, was du gerade machst.
 - Meine jetzige Bar-Szene kommt mit hinein und ist das Backup, falls mal etwas ausfällt.
 - Meine Alerts bleiben genau so, wie sie sind, und dürfen nie doppelt kommen.
 - Hochkant soll auch laufen.
-- Am Ende testest du alles mit mir zusammen und zeigst mir, wie ich Zufall und Aufzug an- und ausschalte.
+- Am Ende gehst du alle Bars einmal selbst durch, dann testen wir zusammen. Zeig mir, wie ich Zufall und Aufzug an- und ausschalte und wie ich zurückkomme.
+- Merk dir, dass der Bar-Wechsler da ist, damit ich später einfach sagen kann: Bau mir eine neue Bar.
 ```

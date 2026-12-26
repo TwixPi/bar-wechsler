@@ -7,7 +7,9 @@ Wechselt in OBS die Bar hinter dir, quer und hochkant. Du machst OBS auf, alles 
 ## Einbauen
 **Gib deiner KI den Text aus [PROMPT.md](PROMPT.md).** Sie macht den Rest und fragt nur, was sie nicht selbst sieht. Was sie dafür wissen muss, steht in [ASTRA.md](ASTRA.md).
 
-Gebraucht wird OBS 31.1 oder neuer auf Windows. Für Hochkant das Plugin Aitum Vertical.
+Gebraucht wird OBS 30.2 oder neuer auf Windows. Für Hochkant OBS 31.1 oder neuer und das Plugin Aitum Vertical.
+
+**Erst probieren, dann entscheiden:** Eingerichtet wird in einer Kopie deiner Szenensammlung. Dein Original bleibt, wie es ist, und du kannst jederzeit dahin zurück: in OBS oben auf „Szenensammlung“ und die alte anklicken.
 
 ## Was es kann
 - **Dock „Bars“ in OBS:** Name anklicken, Bar wechselt. Avatar, Bildschirm, Alerts und Chat springen an ihren Platz.
@@ -55,4 +57,6 @@ Der ganze Code liegt hier. Programm und Plugin im Download baut GitHub selbst da
 Deiner KI sagen „nimm den Bar-Wechsler wieder raus“. Danach OBS schließen und `%USERPROFILE%\Bar-Wechsler` und `C:\ProgramData\obs-studio\plugins\bar-wechsler` löschen.
 
 ## Lizenz
-Code und Wechsler: [LICENSE](LICENSE), frei nutzbar, wenn du TwixPi öffentlich nennst. Das OBS-Plugin: GPL-2.0-or-later. Schrift auf dem Schild: Barlow Condensed, SIL OFL 1.1 (`dienst/seiten/schmal-LIZENZ.txt`).
+Code und Wechsler: [LICENSE](LICENSE), frei nutzbar, wenn du TwixPi öffentlich nennst. Das OBS-Plugin: GPL-2.0-or-later. Schrift auf dem Schild: Barlow Condensed, SIL OFL 1.1 (`dienst/seiten/schmal-LIZENZ.txt`). Fremde Pakete im Programm: `dienst/FREMDE-LIZENZEN.txt`.
+
+Ein eigenes Projekt, nicht von OBS, Twitch, Aitum, StreamElements oder Streamlabs. Die Namen gehören ihren Inhabern und stehen hier nur, damit klar ist, womit es zusammenarbeitet.

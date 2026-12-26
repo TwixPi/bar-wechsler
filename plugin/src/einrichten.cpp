@@ -14,7 +14,7 @@ struct Seite {
 };
 static const Seite SEITEN[] = {{"bar.html", "Bar hinten", 1920, 1080},          {"bar-vorn.html", "Bar vorn", 1920, 1080},        {"hoch.html", "Hochkant hinten", 1080, 1920}, {"hoch-vorn.html", "Hochkant vorn", 1080, 1920},
 			       {"chat.html", "Bar Chat", 1920, 1080},           {"tor.html", "Aufzugtor", 1920, 1080},            {"tor-hoch.html", "Aufzugtor hochkant", 1080, 1920}};
-static OBSSourceAutoRelease sucheSeite(const char *seite)
+OBSSourceAutoRelease sucheSeite(const char *seite) // legt nie etwas an
 {
 	struct Suche {
 		std::string datei;
@@ -35,7 +35,7 @@ static OBSSourceAutoRelease sucheSeite(const char *seite)
 		&su);
 	return su.q;
 }
-OBSSourceAutoRelease seitenQuelle(const char *seite)
+static OBSSourceAutoRelease seitenQuelle(const char *seite) // legt an, was fehlt. Nur beim Einrichten, sonst entstünde sie auch in fremden Szenensammlungen
 {
 	OBSSourceAutoRelease da = sucheSeite(seite);
 	if (da)

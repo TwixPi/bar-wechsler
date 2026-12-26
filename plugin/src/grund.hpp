@@ -154,7 +154,7 @@ std::string messstand();
 
 // ---------- einrichten.cpp
 extern std::string problem;
-OBSSourceAutoRelease seitenQuelle(const char *seite);
+OBSSourceAutoRelease sucheSeite(const char *seite);
 void richteEin();
 bool legeWeiter(); // legt höchstens eine Quelle dazu. false: fertig
 void bauAb();

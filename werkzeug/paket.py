@@ -4,7 +4,7 @@ W=pathlib.Path(__file__).resolve().parents[1];v=re.search(r'version = "(.+?)"',(
 if Z.exists():shutil.rmtree(Z)
 Z.mkdir(parents=True);shutil.copy(sys.argv[1],Z/"bar-wechsler.dll");shutil.copytree(W/"bars",Z/"bars")
 for q in("dienst/target/release/Bar-Wechsler.exe","LIESMICH.md","LICENSE","werkzeug/Einrichten.ps1","werkzeug/Einrichten.cmd"):shutil.copy(W/q,Z)
-shutil.copy(W/"plugin/LICENSE",Z/"LICENSE-Plugin");shutil.copy(W/"ASTRA.md",Z);shutil.copy(W/"dienst/seiten/schmal-LIZENZ.txt",Z/"LICENSE-Schrift.txt")
+shutil.copy(W/"plugin/LICENSE",Z/"LICENSE-Plugin");shutil.copy(W/"ASTRA.md",Z);shutil.copy(W/"dienst/seiten/schmal-LIZENZ.txt",Z/"LICENSE-Schrift.txt");shutil.copy(W/"dienst/FREMDE-LIZENZEN.txt",Z/"LICENSE-Fremde-Pakete.txt")
 with tempfile.TemporaryDirectory() as t: # die Seiten für OBS schreibt der Dienst selbst, mit „mcp“ geht dabei kein Fenster auf
     subprocess.run([str(Z/"Bar-Wechsler.exe"),"mcp"],input=b"",env={**os.environ,"BARWECHSLER":t},check=True)
     for n in pathlib.Path(t).glob("*.html"):shutil.copy(n,Z)

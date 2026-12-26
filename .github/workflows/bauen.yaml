@@ -34,6 +34,7 @@ jobs:
           pip install -q pillow
           python werkzeug/unsichtbar.py --sek 90 -- python test/diensttest.py; if ($LASTEXITCODE) { exit 1 }
           python test/werkzeugtest.py; if ($LASTEXITCODE) { exit 1 }
+          python test/lizenztest.py; if ($LASTEXITCODE) { exit 1 }
       - run: python werkzeug/paket.py plugin/build_x64/RelWithDebInfo/bar-wechsler.dll
       - name: Einrichten wie beim Nutzer, zweimal
         run: |
@@ -42,7 +43,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File $e.FullName; if ($LASTEXITCODE) { exit 1 }
           Set-Content "$z\bars\halloween\platz.json" '{"name":"Meine"}'
           powershell -NoProfile -ExecutionPolicy Bypass -File $e.FullName; if ($LASTEXITCODE) { exit 1 }
-          foreach ($d in "$z\Bar-Wechsler.exe", "$z\bar.html", "$z\tor-hoch.html", "$z\ASTRA.md", "$z\bars\glueckauf\hoch.html", "$env:ProgramData\obs-studio\plugins\bar-wechsler\bin\64bit\bar-wechsler.dll") { if (-not (Test-Path $d)) { "Fehlt: $d"; exit 1 } }
+          foreach ($d in "$z\Bar-Wechsler.exe", "$z\bar.html", "$z\tor-hoch.html", "$z\ASTRA.md", "$z\LICENSE-Fremde-Pakete.txt", "$z\bars\glueckauf\hoch.html", "$env:ProgramData\obs-studio\plugins\bar-wechsler\bin\64bit\bar-wechsler.dll") { if (-not (Test-Path $d)) { "Fehlt: $d"; exit 1 } }
           if ((Get-Content "$z\bars\halloween\platz.json") -notmatch 'Meine') { 'Vorhandene Bar überschrieben'; exit 1 }
           "$((Get-ChildItem "$z\bars").Count) Bars, alles da"
       - uses: actions/upload-artifact@v4

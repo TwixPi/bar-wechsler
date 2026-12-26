@@ -74,7 +74,7 @@ fn bediene(mut s: TcpStream) -> std::io::Result<()> {
     let mut z = k.lines().next().unwrap_or("").split(' ');
     let (art, weg) = (z.next().unwrap_or(""), z.next().unwrap_or("").trim_matches('/').to_string());
     if weg.is_empty() {
-        let t = format!("{}\nAPI: POST http://127.0.0.1:{}/<werkzeug> mit JSON, Antwort JSON (bild: PNG). GET geht für stand, pruefen und bild, aber nur ohne Angaben: Hochkant mit POST.\nMCP: Bar-Wechsler.exe mcp\n\n{}", ki::ANLEITUNG, port(), serde_json::to_string_pretty(&ki::werkzeuge()).unwrap());
+        let t = format!("{}\nAPI: POST http://127.0.0.1:{}/<werkzeug> mit JSON, Antwort JSON (bild: PNG, bar_lesen: HTML). GET geht für stand, pruefen und bild, aber nur ohne Angaben: Hochkant mit POST.\nMCP: Bar-Wechsler.exe mcp\n\n{}", ki::ANLEITUNG, port(), serde_json::to_string_pretty(&ki::werkzeuge()).unwrap());
         return sende(&mut s, "200 OK", "text/plain; charset=utf-8", t.as_bytes());
     }
     if art != "POST" && !(art == "GET" && ["stand", "bild", "pruefen"].contains(&weg.as_str())) {

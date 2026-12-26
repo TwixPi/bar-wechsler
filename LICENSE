@@ -41,6 +41,11 @@ Bilder, Schriften und Bars, die nicht in diesem Repo liegen, gehören nicht dazu
 Diese Lizenz gilt nicht für das OBS-Plugin in plugin/ (im Paket: bar-wechsler.dll).
 Es steht unter GPL-2.0-or-later, Text in plugin/LICENSE (im Paket: LICENSE-Plugin).
 
+Fremde Bausteine behalten ihre eigenen Lizenzen: die Pakete im Programm in
+dienst/FREMDE-LIZENZEN.txt (im Paket: LICENSE-Fremde-Pakete.txt), die Schrift in
+dienst/seiten/schmal-LIZENZ.txt (im Paket: LICENSE-Schrift.txt), das Baugerüst in
+plugin/cmake stammt aus dem obs-plugintemplate und steht unter GPL-2.0.
+
 Die Software wird ohne jede Gewähr bereitgestellt. Soweit gesetzlich zulässig,
 haftet der Urheber nicht für Schäden aus ihrer Nutzung.
 
